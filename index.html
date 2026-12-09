@@ -56,7 +56,7 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
   <div class="top"><h1>Tesorería Global</h1><button class="salir" id="salir">Salir</button></div>
   <div class="modo" role="group" aria-label="Ver"><button id="mSaldo" aria-pressed="true">Saldo</button><button id="mDisp" aria-pressed="false">Disponible</button></div>
   <div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
-  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="verHoy">Hoy por categoría</button><button class="btn sec" id="recargar">Refrescar</button></div>
+  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="verHoy">Informe diario</button><button class="btn sec" id="recargar">Refrescar</button></div>
   <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
 </header>
 
@@ -129,6 +129,23 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 .chip.rev{border-color:var(--magenta);background:rgba(221,40,122,.18)}
 .picker{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 12px;border-bottom:1px solid var(--line)}
 .opt{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 10px;font-size:13px;min-height:34px}
+.per.on{background:var(--celeste);color:#062236;border-color:var(--celeste)}
+.fechas{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.fechas label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
+.fechas input{font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sec,.res{display:flex;justify-content:space-between;gap:10px;padding:14px 0 8px;font-weight:800;letter-spacing:.04em}
+.sec{color:var(--celeste);border-bottom:2px solid var(--azul);margin-top:8px}
+.res{border-top:1px solid var(--line);font-size:15px;letter-spacing:0;margin-top:4px}
+.res.fuerte{font-size:17px;border-top:2px solid var(--celeste)}
+.cat{border-bottom:1px solid var(--line)}
+.cat summary{display:flex;justify-content:space-between;gap:10px;padding:11px 0;cursor:pointer;list-style:none}
+.cat summary::-webkit-details-marker{display:none}
+.cat summary small{display:block;color:var(--mut);font-size:12px}
+.cat[open] summary{color:var(--celeste)}
+.cat .mov{padding-left:10px;border-left:2px solid var(--line)}
+.cat.fuera{margin-top:14px;opacity:.85}
+.f0{color:var(--mut);font-size:13px;padding:8px 0}
+.mas{margin:14px auto 0;display:block}
 @media(min-width:720px){.hoja{align-items:center;justify-content:center}.panel{max-width:620px;border-radius:20px}}
 </style>
 <div class="hoja" id="hoja"><div class="panel">
@@ -292,33 +309,99 @@ async function guardarTipo(b) {
   const chip = document.querySelector(`[data-tipo="${b.dataset.mov}"]`);
   if (chip) { chip.textContent = b.dataset.nuevo; chip.classList.remove('rev'); }
   b.closest('.picker').remove();
+  if (periodo && $('hTit').textContent.startsWith('Informe')) informe(periodo.clave, periodo.desde, periodo.hasta);
 }
-async function resumenHoy() {
-  const hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-  $('hTit').innerHTML = 'Hoy por categoría<small>' + esc(hoy.split('-').reverse().join('/')) + ' · todos los bancos</small>';
-  $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>'; $('hoja').classList.add('on');
-  const { data, error } = await sb.from('v_movimientos').select('importe,tipo,revisar').eq('fecha', hoy).limit(5000);
-  if (error) { $('hMovs').innerHTML = `<div class="vacio">${esc(error.message)}</div>`; return; }
-  const g = {}; for (const m of data) { const k = m.tipo || 'Sin clasificar'; g[k] = g[k] || { ing: 0, egr: 0, n: 0, rev: 0 }; g[k][m.importe >= 0 ? 'ing' : 'egr'] += Number(m.importe); g[k].n++; if (m.revisar) g[k].rev++; }
-  const fila = ([k, v]) => `<div class="mov"><div class="c">${esc(k)}<div class="f">${v.n} movimientos${v.rev ? ' · ' + v.rev + ' a revisar' : ''}</div></div><div class="i num ${v.ing + v.egr < 0 ? 'neg' : ''}">${$$(v.ing + v.egr, 0)}</div></div>`;
-  const ent = Object.entries(g).sort((a, b) => Math.abs(b[1].ing + b[1].egr) - Math.abs(a[1].ing + a[1].egr));
-  const ti = data.filter((m) => m.importe > 0 && m.tipo !== 'Transferencias entre cuentas').reduce((a, m) => a + Number(m.importe), 0);
-  const te = data.filter((m) => m.importe < 0 && m.tipo !== 'Transferencias entre cuentas').reduce((a, m) => a + Number(m.importe), 0);
-  $('hMovs').innerHTML = data.length ? `<div class="mov"><div class="c"><b>Ingresos</b><div class="f">sin transferencias entre cuentas</div></div><div class="i num">${$$(ti, 0)}</div></div>
-    <div class="mov"><div class="c"><b>Egresos</b></div><div class="i num neg">${$$(te, 0)}</div></div>` + ent.map(fila).join('') : '<div class="vacio">Todavía no hay movimientos de hoy.</div>';
+// Informe Diario igual que el tablero (detalle.py): categoría -> (tipos, signo) ; +1 solo ingresos, -1 solo egresos, 0 ambos
+const INFORME = [
+  ['INGRESOS', [['Tarjeta de crédito', ['tarjeta de credito', 'tarjeta de creditos'], 1], ['Obras Sociales', ['obras sociales'], 0], ['Efectivo', ['efectivo'], 0],
+    ['Cuentas Corrientes', ['cuentas corrientes'], 0], ['Mercado Pago (DEBIN)', 'DEBIN', 1]]],
+  ['EGRESOS', [['Mercadería', ['mercaderia'], -1], ['Mercadería Drog.', ['mercaderia drog'], -1], ['Sueldos', ['sueldos'], -1], ['Impuestos ARCA', ['impuestos arca'], -1],
+    ['Intereses Bancarios', ['intereses bancarios'], -1], ['Servicios Contratados', ['servicios contratados'], -1], ['Impuestos Bancarios', ['impuestos bancarios'], -1],
+    ['Inversión', ['inversion'], -1], ['Publicidad', ['publicidad'], -1], ['Tasas y Servicios', ['tasas y servicios'], -1], ['Alquileres', ['alquileres'], -1],
+    ['Insumos', ['insumos'], -1], ['Honorarios', ['honorarios'], -1], ['Tarjeta de crédito (Egr)', ['tarjeta de credito', 'tarjeta de creditos'], -1],
+    ['Comisiones Bancarias', ['comisiones bancarias'], -1], ['Tarjeta Socios', ['tarjeta socios'], -1], ['Viáticos', ['viaticos'], -1], ['Cheques', ['cheques'], -1]]],
+  ['FINANCIACIÓN', [['Financiación - Ingresos', ['financiacion'], 1], ['Financiación - Egresos', ['financiacion'], -1],
+    ['Préstamos - Ingresos', ['prestamos'], 1], ['Préstamos - Egresos', ['prestamos'], -1]]],
+];
+const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const isoDia = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const fmtDia = (s) => s.split('-').reverse().join('/');
+let periodo = null;
+
+function rango(clave) {
+  const h = new Date(); const hoy = isoDia(h);
+  if (clave === 'ayer') { const d = new Date(h); d.setDate(d.getDate() - 1); const x = isoDia(d); return [x, x]; }
+  if (clave === 'semana') { const d = new Date(h); d.setDate(d.getDate() - 6); return [isoDia(d), hoy]; }
+  if (clave === 'mes') return [hoy.slice(0, 8) + '01', hoy];
+  return [hoy, hoy];
 }
 
-async function verMovs(id) {
+function categoria(m) {
+  const t = sinTilde(m.tipo), imp = Number(m.importe);
+  if (imp > 0 && /DEBIN/i.test(m.concepto || '')) return 'Mercado Pago (DEBIN)';
+  for (const [, cats] of INFORME) for (const [lab, tipos, sg] of cats) {
+    if (tipos === 'DEBIN') continue;
+    if (tipos.includes(t) && (sg === 0 || (sg > 0 && imp > 0) || (sg < 0 && imp < 0))) return lab;
+  }
+  return null; // fuera del informe (transferencias entre cuentas, mercado pago, sin clasificar…)
+}
+
+async function traerMovs(desde, hasta) {
+  let todos = [];
+  for (let i = 0; i < 40; i++) {
+    const { data, error } = await sb.from('v_movimientos').select('id,cuenta_id,fecha,concepto,contraparte,importe,tipo,revisar')
+      .gte('fecha', desde).lte('fecha', hasta).order('fecha').order('id').range(i * 1000, i * 1000 + 999);
+    if (error) throw error;
+    todos = todos.concat(data); if (data.length < 1000) break;
+  }
+  return todos;
+}
+
+async function informe(clave, desde, hasta) {
+  if (clave !== 'elegir') [desde, hasta] = rango(clave);
+  periodo = { clave, desde, hasta };
+  const chips = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', '7 días'], ['mes', 'Este mes'], ['elegir', 'Elegir fechas']]
+    .map(([k, l]) => `<button class="opt per ${k === clave ? 'on' : ''}" data-per="${k}">${l}</button>`).join('');
+  $('hTit').innerHTML = `Informe diario<small>${desde === hasta ? fmtDia(desde) : fmtDia(desde) + ' al ' + fmtDia(hasta)} · todos los bancos</small>`;
+  const fechas = clave === 'elegir' ? `<div class="fechas"><label>Desde<input type="date" id="fDesde" value="${desde}"></label><label>Hasta<input type="date" id="fHasta" value="${hasta}"></label><button class="lnk" data-per="ver">Ver</button></div>` : '';
+  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}<div class="vacio">Cargando…</div>`; $('hoja').classList.add('on');
+  let data; try { data = await traerMovs(desde, hasta); } catch (e) { $('hMovs').lastElementChild.textContent = e.message; return; }
+  const cta = Object.fromEntries(datos.map((c) => [c.cuenta_id, c]));
+  const g = {}, fuera = [];
+  for (const m of data) { const k = categoria(m); if (k) (g[k] = g[k] || []).push(m); else fuera.push(m); }
+  const suma = (ms) => ms.reduce((a, m) => a + Number(m.importe), 0);
+  const det = (ms) => ms.slice().sort((a, b) => Math.abs(b.importe) - Math.abs(a.importe)).map((m) => { const c = cta[m.cuenta_id] || {};
+    return `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${fmtDia(m.fecha)} · ${esc(NOMBRE[c.banco] || c.banco || '')} ${esc(c.sociedad || '')}</div></div>
+      <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div>
+      <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`; }).join('');
+  const linea = (lab, ms) => { const v = suma(ms), rev = ms.filter((m) => m.revisar).length;
+    return `<details class="cat"><summary><span>${esc(lab)}<small>${ms.length} mov.${rev ? ' · ' + rev + ' a revisar' : ''}</small></span><b class="num ${v < 0 ? 'neg' : ''}">${$$(v, 0)}</b></summary>${det(ms)}</details>`; };
+  const tot = {}; let html = '';
+  for (const [sec, cats] of INFORME) {
+    const con = cats.filter(([lab]) => g[lab]); tot[sec] = con.reduce((a, [lab]) => a + suma(g[lab]), 0);
+    html += `<div class="sec"><span>${sec}</span><b class="num ${tot[sec] < 0 ? 'neg' : ''}">${$$(tot[sec], 0)}</b></div>` + (con.length ? con.map(([lab]) => linea(lab, g[lab])).join('') : '<div class="f0">Sin movimientos</div>');
+    if (sec === 'EGRESOS') { const r = tot.INGRESOS + tot.EGRESOS; html += `<div class="res"><span>Resultado operativo</span><b class="num ${r < 0 ? 'neg' : ''}">${$$(r, 0)}</b></div>`; }
+  }
+  const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
+  html += `<div class="res fuerte"><span>Resultado neto</span><b class="num ${neto < 0 ? 'neg' : ''}">${$$(neto, 0)}</b></div>`;
+  if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas, Mercado Pago y sin clasificar · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
+  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
+}
+
+async function verMovs(id, off = 0) {
   const c = datos.find((x) => String(x.cuenta_id) === String(id));
   $('hTit').innerHTML = `${esc(NOMBRE[c.banco] || c.banco)} · ${esc(c.sociedad)}<small>${esc(c.nro_cuenta)}</small>`;
-  $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>';
+  if (!off) $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>';
   $('hoja').classList.add('on');
   const { data, error } = await sb.from('v_movimientos').select('id,fecha,hora,concepto,contraparte,importe,tipo,revisar').eq('cuenta_id', id)
-    .order('fecha', { ascending: false }).order('hora', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(150);
+    .order('fecha', { ascending: false }).order('hora', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(off, off + 149);
   if (error) { $('hMovs').innerHTML = `<div class="vacio">${esc(error.message)}</div>`; return; }
-  $('hMovs').innerHTML = data.length ? data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
+  document.querySelectorAll('[data-mas]').forEach((x) => x.remove());
+  const mas = data.length === 150 ? `<button class="lnk mas" data-mas="${id}" data-off="${off + 150}">Ver movimientos anteriores</button>` : '';
+  const html = data.length ? data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
     <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div>
-    <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}" title="Cambiar categoría">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`).join('') : '<div class="vacio">Sin movimientos guardados en los últimos días.</div>';
+    <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}" title="Cambiar categoría">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`).join('') + mas : '<div class="vacio">Sin movimientos guardados.</div>';
+  if (off) $('hMovs').insertAdjacentHTML('beforeend', html); else $('hMovs').innerHTML = html;
 }
 
 document.addEventListener('click', (e) => {
@@ -329,13 +412,17 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.movs) verMovs(t.dataset.movs);
   else if (t.dataset.tipo) elegirTipo(t);
   else if (t.dataset.nuevo) guardarTipo(t);
-  else if (t.id === 'verHoy') resumenHoy();
+  else if (t.id === 'verHoy') informe('hoy');
+  else if (t.dataset.per === 'ver') informe('elegir', $('fDesde').value, $('fHasta').value);
+  else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta);
+  else if (t.dataset.per) informe(t.dataset.per);
+  else if (t.dataset.mas) verMovs(t.dataset.mas, Number(t.dataset.off));
 });
 $('mSaldo').onclick = () => { modo = 'saldo'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('mDisp').onclick = () => { modo = 'disp'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('actTodo').onclick = () => actualizar('todos');
 $('recargar').onclick = () => cargar();
-$('hCerrar').onclick = () => $('hoja').classList.remove('on');
+$('hCerrar').onclick = () => { $('hoja').classList.remove('on'); periodo = null; };
 $('hoja').onclick = (e) => { if (e.target.id === 'hoja') $('hoja').classList.remove('on'); };
 $('salir').onclick = async () => { await sb.auth.signOut(); mostrar(false); };
 
