@@ -174,7 +174,7 @@ const millones = (n) => (Math.abs(n) >= 1e6 ? $$(n / 1e6, 1) + ' M' : $$(n, 0));
 const usd = (c) => /USD/.test(c.descripcion || '') || /-USD$/.test(c.nro_cuenta);
 const hora = (t) => { if (!t) return 'sin datos'; const d = new Date(t); const hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? 'hoy ' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
-let datos = [], acuerdos = [], abiertos = new Set(), sondeo = null, modo = 'saldo';
+let datos = [], acuerdos = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, modo = 'saldo';
 try { modo = localStorage.getItem('modo') || 'saldo'; } catch (e) {}
 // Regla del tablero: en el total, BPN y Credicoop restan sus negativos; en los demás bancos un disponible negativo cuenta 0
 const RESTA_NEG = new Set(['BPN', 'Credicoop']);
@@ -190,6 +190,8 @@ async function cargar() {
   datos = data || [];
   const ac = await sb.from('acuerdos_soc').select('banco,sociedad,importe');
   acuerdos = ac.error ? [] : (ac.data || []);
+  const ct = await sb.from('cuentas').select('id,banco,sociedad');
+  if (!ct.error) ctaTodas = Object.fromEntries(ct.data.map((c) => [c.id, c]));
   if (!datos.length) { $('lista').innerHTML = '<div class="vacio">Tu usuario todavía no está habilitado, o no hay saldos cargados.</div>'; $('total').textContent = '—'; return; }
   pintar();
 }
@@ -348,7 +350,7 @@ function categoria(m) {
 
 async function traerMovs(desde, hasta) {
   let todos = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     const { data, error } = await sb.from('v_movimientos').select('id,cuenta_id,fecha,concepto,contraparte,importe,tipo,revisar')
       .gte('fecha', desde).lte('fecha', hasta).order('fecha').order('id').range(i * 1000, i * 1000 + 999);
     if (error) throw error;
@@ -366,7 +368,7 @@ async function informe(clave, desde, hasta) {
   const fechas = clave === 'elegir' ? `<div class="fechas"><label>Desde<input type="date" id="fDesde" value="${desde}"></label><label>Hasta<input type="date" id="fHasta" value="${hasta}"></label><button class="lnk" data-per="ver">Ver</button></div>` : '';
   $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}<div class="vacio">Cargando…</div>`; $('hoja').classList.add('on');
   let data; try { data = await traerMovs(desde, hasta); } catch (e) { $('hMovs').lastElementChild.textContent = e.message; return; }
-  const cta = Object.fromEntries(datos.map((c) => [c.cuenta_id, c]));
+  const cta = { ...ctaTodas, ...Object.fromEntries(datos.map((c) => [c.cuenta_id, c])) };
   const g = {}, fuera = [];
   for (const m of data) { const k = categoria(m); if (k) (g[k] = g[k] || []).push(m); else fuera.push(m); }
   const suma = (ms) => ms.reduce((a, m) => a + Number(m.importe), 0);
