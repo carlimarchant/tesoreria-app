@@ -316,7 +316,7 @@ async function guardarTipo(b) {
 // Informe Diario igual que el tablero (detalle.py): categoría -> (tipos, signo) ; +1 solo ingresos, -1 solo egresos, 0 ambos
 const INFORME = [
   ['INGRESOS', [['Tarjeta de crédito', ['tarjeta de credito', 'tarjeta de creditos'], 1], ['Obras Sociales', ['obras sociales'], 0], ['Efectivo', ['efectivo'], 0],
-    ['Cuentas Corrientes', ['cuentas corrientes'], 0], ['Mercado Pago (DEBIN)', 'DEBIN', 1]]],
+    ['Cuentas Corrientes', ['cuentas corrientes'], 0], ['Mercado Pago', ['mercado pago'], 1]]],
   ['EGRESOS', [['Mercadería', ['mercaderia'], -1], ['Mercadería Drog.', ['mercaderia drog'], -1], ['Sueldos', ['sueldos'], -1], ['Impuestos ARCA', ['impuestos arca'], -1],
     ['Intereses Bancarios', ['intereses bancarios'], -1], ['Servicios Contratados', ['servicios contratados'], -1], ['Impuestos Bancarios', ['impuestos bancarios'], -1],
     ['Inversión', ['inversion'], -1], ['Publicidad', ['publicidad'], -1], ['Tasas y Servicios', ['tasas y servicios'], -1], ['Alquileres', ['alquileres'], -1],
@@ -340,9 +340,9 @@ function rango(clave) {
 
 function categoria(m) {
   const t = sinTilde(m.tipo), imp = Number(m.importe);
-  if (imp > 0 && /DEBIN/i.test(m.concepto || '')) return 'Mercado Pago (DEBIN)';
+  // Carla 09/12: todo ingreso por DEBIN o clasificado Mercado pago (también desde MP de sociedades del grupo) es ingreso Mercado Pago
+  if (imp > 0 && /DEBIN/i.test(m.concepto || '')) return 'Mercado Pago';
   for (const [, cats] of INFORME) for (const [lab, tipos, sg] of cats) {
-    if (tipos === 'DEBIN') continue;
     if (tipos.includes(t) && (sg === 0 || (sg > 0 && imp > 0) || (sg < 0 && imp < 0))) return lab;
   }
   return null; // fuera del informe (transferencias entre cuentas, mercado pago, sin clasificar…)
@@ -386,7 +386,7 @@ async function informe(clave, desde, hasta) {
   }
   const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
   html += `<div class="res fuerte"><span>Resultado neto</span><b class="num ${neto < 0 ? 'neg' : ''}">${$$(neto, 0)}</b></div>`;
-  if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas, Mercado Pago y sin clasificar · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
+  if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas y otros sin línea en el informe · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
   $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
 }
 
