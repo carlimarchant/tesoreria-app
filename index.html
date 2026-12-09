@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tesorería Global</title>
-<meta name="theme-color" content="#0f3d3e">
+<meta name="theme-color" content="#062236">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tesorería">
@@ -15,10 +15,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: herramienta de tesorería, sobria y rápida de leer en el celu
+   COLORES GLOBAL (web farmaciasglobal.com.ar): azul #008cca, celeste #3ec7f4, magenta #dd287a — en versión oscura
    IDEA: libreta de saldos — un renglón por cuenta, números grandes, banco como separador
    COLOUR: verde petróleo profundo (cabecera), blanco, rojo para negativos, ámbar solo para "actualizando" */
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0c1414);--card:light-dark(#fff,#142020);--ink:light-dark(#0f1a1a,#e8efee);--mut:light-dark(#5d6b6a,#93a3a1);--line:light-dark(#e2e8e6,#223130);--head:#0f3d3e;--neg:light-dark(#c0362c,#ff7a6e);--pos:light-dark(#0f6b4f,#5fd3a8);--amb:#f2b233}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#07131d;--card:#0e1f2d;--ink:#e6f1f8;--mut:#8aa3b5;--line:#1b3244;--head:linear-gradient(160deg,#0a3552,#062236);--azul:#008cca;--celeste:#3ec7f4;--magenta:#dd287a;--neg:#ff6b81;--pos:#3ec7f4;--amb:#f2b233}
+
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button{font:inherit;cursor:pointer}
@@ -30,22 +31,22 @@ button{font:inherit;cursor:pointer}
 <body>
 
 <style>
-header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 18px;position:sticky;top:0;z-index:5}
+header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 18px;position:sticky;top:0;z-index:5}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.01em}
-.salir{background:none;border:0;color:#cfe3e1;font-size:14px;padding:8px}
+.salir{background:none;border:0;color:#a9cde3;font-size:14px;padding:8px}
 .tot{margin-top:10px}
-.tot .lbl{font-size:13px;color:#b9d3d0}
+.tot .lbl{font-size:13px;color:#9cc3da}
 .tot .big{font-size:clamp(28px,8vw,40px);font-weight:800;line-height:1.1}
-.tot .sub{font-size:13px;color:#b9d3d0;margin-top:2px}
+.tot .sub{font-size:13px;color:#9cc3da;margin-top:2px}
 .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .btn{border:0;border-radius:12px;padding:12px 16px;min-height:44px;font-weight:700}
-.btn.pri{background:#fff;color:var(--head)}
+.btn.pri{background:var(--azul);color:#fff}
 .btn.sec{background:rgba(255,255,255,.14);color:#fff}
 .btn:disabled{opacity:.5}
 .modo{display:inline-flex;background:rgba(255,255,255,.12);border-radius:12px;padding:3px;margin-top:12px}
-.modo button{border:0;background:none;color:#cfe3e1;border-radius:9px;padding:8px 16px;min-height:38px;font-weight:700;font-size:14px}
-.modo button[aria-pressed=true]{background:#fff;color:var(--head)}
+.modo button{border:0;background:none;color:#a9cde3;border-radius:9px;padding:8px 16px;min-height:38px;font-weight:700;font-size:14px}
+.modo button[aria-pressed=true]{background:var(--celeste);color:#062236}
 .estado{display:none;margin-top:12px;background:rgba(242,178,51,.18);border-radius:10px;padding:10px 12px;font-size:14px}
 .estado.on{display:flex;gap:10px;align-items:center}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--amb);animation:p 1.2s infinite;flex:none}
@@ -89,19 +90,18 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 
 <style>
 .login{max-width:380px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 60px) 22px 30px}
-.login h1{font-size:34px;line-height:1.05;margin:0 0 6px;color:var(--head)}
-:root[data-theme=dark] .login h1{color:#7fd1c7}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .login h1{color:#7fd1c7}}
+.login h1{font-size:34px;line-height:1.05;margin:0 0 6px;color:var(--ink)}
+.login h1 span{color:var(--celeste)}
 .login p{color:var(--mut);margin:0 0 24px}
 .login label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
 .login input{width:100%;font:inherit;font-size:16px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .login input:focus-visible,.btn:focus-visible,.lnk:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
-.login .btn{width:100%;margin-top:20px;background:var(--head);color:#fff}
+.login .btn{width:100%;margin-top:20px;background:var(--azul);color:#fff}
 .login .alt{background:none;border:0;color:var(--mut);margin-top:14px;width:100%;padding:10px;font-size:14px}
 .msg{margin-top:14px;font-size:14px;min-height:20px}
 </style>
 <section class="login" id="login" hidden>
-  <h1>Tesorería Global</h1>
+  <h1>Tesorería <span>Global</span></h1>
   <p>Saldos de todos los bancos, al día.</p>
   <form id="fLogin">
     <label for="email">Mail</label><input id="email" type="email" autocomplete="email" required>
@@ -126,7 +126,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 .mov .f{font-size:12px;color:var(--mut)}
 .mov .i{font-weight:700;text-align:right}
 .chip{grid-column:1/3;justify-self:start;margin-top:4px;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:12px;min-height:30px}
-.chip.rev{border-color:var(--amb);background:rgba(242,178,51,.15)}
+.chip.rev{border-color:var(--magenta);background:rgba(221,40,122,.18)}
 .picker{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 12px;border-bottom:1px solid var(--line)}
 .opt{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 10px;font-size:13px;min-height:34px}
 @media(min-width:720px){.hoja{align-items:center;justify-content:center}.panel{max-width:620px;border-radius:20px}}
