@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tesorería Global</title>
+<meta name="theme-color" content="#0f3d3e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tesorería">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: herramienta de tesorería, sobria y rápida de leer en el celu
+   IDEA: libreta de saldos — un renglón por cuenta, números grandes, banco como separador
+   COLOUR: verde petróleo profundo (cabecera), blanco, rojo para negativos, ámbar solo para "actualizando" */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0c1414);--card:light-dark(#fff,#142020);--ink:light-dark(#0f1a1a,#e8efee);--mut:light-dark(#5d6b6a,#93a3a1);--line:light-dark(#e2e8e6,#223130);--head:#0f3d3e;--neg:light-dark(#c0362c,#ff7a6e);--pos:light-dark(#0f6b4f,#5fd3a8);--amb:#f2b233}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.neg{color:var(--neg)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 18px;position:sticky;top:0;z-index:5}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.01em}
+.salir{background:none;border:0;color:#cfe3e1;font-size:14px;padding:8px}
+.tot{margin-top:10px}
+.tot .lbl{font-size:13px;color:#b9d3d0}
+.tot .big{font-size:clamp(28px,8vw,40px);font-weight:800;line-height:1.1}
+.tot .sub{font-size:13px;color:#b9d3d0;margin-top:2px}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{border:0;border-radius:12px;padding:12px 16px;min-height:44px;font-weight:700}
+.btn.pri{background:#fff;color:var(--head)}
+.btn.sec{background:rgba(255,255,255,.14);color:#fff}
+.btn:disabled{opacity:.5}
+.estado{display:none;margin-top:12px;background:rgba(242,178,51,.18);border-radius:10px;padding:10px 12px;font-size:14px}
+.estado.on{display:flex;gap:10px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--amb);animation:p 1.2s infinite;flex:none}
+@keyframes p{50%{opacity:.25}}
+</style>
+<header id="cab" hidden>
+  <div class="top"><h1>Tesorería Global</h1><button class="salir" id="salir">Salir</button></div>
+  <div class="tot"><div class="lbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
+  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="recargar">Refrescar</button></div>
+  <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
+</header>
+
+<style>
+main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;margin:0 auto}
+.banco{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;overflow:hidden}
+.bhead{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;padding:14px 16px;text-align:left}
+.bhead .n{font-weight:800;font-size:17px;flex:1}
+.bhead .s{font-weight:700}
+.bhead .t{font-size:12px;color:var(--mut);display:block;font-weight:400}
+.chev{transition:transform .2s;color:var(--mut)}
+.banco.abierto .chev{transform:rotate(90deg)}
+.cuentas{display:none;border-top:1px solid var(--line)}
+.banco.abierto .cuentas{display:block}
+.bact{display:flex;justify-content:flex-end;padding:10px 16px 4px}
+.lnk{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 12px;min-height:40px;font-size:14px;font-weight:600}
+.cta{display:grid;grid-template-columns:52px 1fr auto;gap:2px 10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.cta:first-of-type{border-top:0}
+.soc{font-weight:800;font-size:15px;background:var(--bg);border-radius:8px;text-align:center;padding:6px 0}
+.det{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sal{font-weight:700;text-align:right}
+.cbtns{grid-column:2/4;display:flex;gap:8px;margin-top:6px}
+.mini{background:none;border:0;color:var(--pos);font-weight:700;font-size:13px;padding:6px 0;min-height:32px}
+.vacio{padding:30px 16px;text-align:center;color:var(--mut)}
+</style>
+<main id="lista" hidden></main>
+
+<style>
+.login{max-width:380px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 60px) 22px 30px}
+.login h1{font-size:34px;line-height:1.05;margin:0 0 6px;color:var(--head)}
+:root[data-theme=dark] .login h1{color:#7fd1c7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .login h1{color:#7fd1c7}}
+.login p{color:var(--mut);margin:0 0 24px}
+.login label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+.login input{width:100%;font:inherit;font-size:16px;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.login input:focus-visible,.btn:focus-visible,.lnk:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.login .btn{width:100%;margin-top:20px;background:var(--head);color:#fff}
+.login .alt{background:none;border:0;color:var(--mut);margin-top:14px;width:100%;padding:10px;font-size:14px}
+.msg{margin-top:14px;font-size:14px;min-height:20px}
+</style>
+<section class="login" id="login" hidden>
+  <h1>Tesorería Global</h1>
+  <p>Saldos de todos los bancos, al día.</p>
+  <form id="fLogin">
+    <label for="email">Mail</label><input id="email" type="email" autocomplete="email" required>
+    <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required minlength="8">
+    <button class="btn" type="submit" id="bIngresar">Ingresar</button>
+  </form>
+  <button class="alt" id="bCrear">Es la primera vez: crear mi clave</button>
+  <div class="msg" id="msg"></div>
+</section>
+
+<style>
+.hoja{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end}
+.hoja.on{display:flex}
+.panel{background:var(--card);width:100%;max-height:86vh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.phead{padding:16px 18px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.phead h2{font-size:18px;margin:0;flex:1}
+.phead small{display:block;color:var(--mut);font-weight:400;font-size:13px}
+.cerrar{background:var(--bg);border:0;border-radius:50%;width:40px;height:40px;color:var(--ink);font-size:20px}
+.movs{overflow:auto;padding:4px 18px 18px}
+.mov{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mov .c{font-size:14px}
+.mov .f{font-size:12px;color:var(--mut)}
+.mov .i{font-weight:700;text-align:right}
+@media(min-width:720px){.hoja{align-items:center;justify-content:center}.panel{max-width:620px;border-radius:20px}}
+</style>
+<div class="hoja" id="hoja"><div class="panel">
+  <div class="phead"><h2 id="hTit"></h2><button class="cerrar" id="hCerrar" aria-label="Cerrar">×</button></div>
+  <div class="movs" id="hMovs"></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const URL_SB = 'https://sdytnmpzinbpfekfwckf.supabase.co';
+const KEY_SB = 'sb_publishable_U4uTnuTkFzsq6MbeNRa0TA_YWh_5dhH'; // clave pública: los permisos los controla la base (solo usuarios habilitados)
+const sb = supabase.createClient(URL_SB, KEY_SB);
+const ORDEN = ['BPN', 'Credicoop', 'Nacion', 'Galicia'];
+const NOMBRE = { Nacion: 'Nación' };
+const CLAVE_ROBOT = { BPN: 'bpn', Credicoop: 'credicoop', Nacion: 'nacion', Galicia: 'galicia' };
+const POR_CUENTA = new Set(['BPN', 'Credicoop']);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $$ = (n, d = 0) => Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const millones = (n) => (Math.abs(n) >= 1e6 ? $$(n / 1e6, 1) + ' M' : $$(n, 0));
+const usd = (c) => /USD/.test(c.descripcion || '') || /-USD$/.test(c.nro_cuenta);
+const hora = (t) => { if (!t) return 'sin datos'; const d = new Date(t); const hoy = new Date().toDateString() === d.toDateString();
+  return (hoy ? 'hoy ' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
+let datos = [], abiertos = new Set(), sondeo = null;
+try { abiertos = new Set(JSON.parse(localStorage.getItem('abiertos') || '[]')); } catch (e) {}
+
+function mostrar(logueado) { $('login').hidden = logueado; $('cab').hidden = !logueado; $('lista').hidden = !logueado; }
+
+async function cargar() {
+  const { data, error } = await sb.from('v_saldos').select('*');
+  if (error) { $('lista').innerHTML = `<div class="vacio">No se pudieron leer los saldos (${esc(error.message)}).</div>`; return; }
+  datos = data || [];
+  if (!datos.length) { $('lista').innerHTML = '<div class="vacio">Tu usuario todavía no está habilitado, o no hay saldos cargados.</div>'; $('total').textContent = '—'; return; }
+  pintar();
+}
+
+function pintar() {
+  const pesos = datos.filter((c) => !usd(c));
+  const total = pesos.reduce((a, c) => a + Number(c.saldo), 0);
+  $('total').textContent = '$ ' + millones(total);
+  $('total').classList.toggle('neg', total < 0);
+  const ult = datos.map((c) => c.actualizado).filter(Boolean).sort().pop();
+  $('subtot').textContent = `${pesos.length} cuentas · última actualización ${hora(ult)}`;
+  const bancos = [...new Set(datos.map((c) => c.banco))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99);
+  $('lista').innerHTML = bancos.map((b) => {
+    const cs = datos.filter((c) => c.banco === b).sort((x, y) => x.sociedad.localeCompare(y.sociedad) || usd(x) - usd(y));
+    const t = cs.filter((c) => !usd(c)).reduce((a, c) => a + Number(c.saldo), 0);
+    const ult = cs.map((c) => c.actualizado).filter(Boolean).sort().pop();
+    return `<section class="banco ${abiertos.has(b) ? 'abierto' : ''}" data-b="${esc(b)}">
+      <button class="bhead" data-abrir="${esc(b)}"><span class="n">${esc(NOMBRE[b] || b)}<span class="t">${cs.length} cuentas · ${esc(hora(ult))}</span></span>
+        <span class="s num ${t < 0 ? 'neg' : ''}">$ ${millones(t)}</span><span class="chev">›</span></button>
+      <div class="cuentas">
+        <div class="bact"><button class="lnk" data-act="${esc(b)}">Actualizar ${esc(NOMBRE[b] || b)}</button></div>
+        ${cs.map((c) => `<div class="cta">
+          <div class="soc">${esc(c.sociedad)}</div>
+          <div class="det">${esc(c.nro_cuenta)}${usd(c) ? ' · USD' : ''}<br>${esc(hora(c.actualizado))}</div>
+          <div class="sal num ${Number(c.saldo) < 0 ? 'neg' : ''}">${usd(c) ? 'US$ ' : '$ '}${$$(c.saldo, 2)}</div>
+          <div class="cbtns"><button class="mini" data-movs="${c.cuenta_id}">Movimientos</button>
+            ${POR_CUENTA.has(b) ? `<button class="mini" data-act="${esc(b)}" data-cta="${esc(c.nro_cuenta)}">Actualizar esta cuenta</button>` : ''}</div>
+        </div>`).join('')}
+      </div></section>`;
+  }).join('');
+}
+
+async function llamar(metodo, cuerpo) {
+  const { data, error } = await sb.functions.invoke('actualizar', { method: metodo, body: cuerpo });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (e) {} throw new Error(m); }
+  return data;
+}
+
+async function actualizar(banco, cuenta) {
+  const que = banco === 'todos' ? 'todos los bancos' : (NOMBRE[banco] || banco) + (cuenta ? ' · cuenta ' + cuenta : '');
+  aviso(`Pidiendo actualización de ${que}…`);
+  try {
+    await llamar('POST', { banco: banco === 'todos' ? 'todos' : CLAVE_ROBOT[banco], cuenta: cuenta || '' });
+    aviso(`Actualizando ${que}. Tarda entre 1 y 5 minutos; podés cerrar la app.`);
+    vigilar(true);
+  } catch (e) { aviso('No se pudo pedir: ' + e.message, true); }
+}
+
+function aviso(t, fin) { $('estado').classList.add('on'); $('estadoTxt').textContent = t; if (fin) setTimeout(() => $('estado').classList.remove('on'), 6000); }
+
+function vigilar(pedido = false) {
+  clearInterval(sondeo);
+  let vueltas = 0, vio = pedido;
+  const mirar = async () => {
+    vueltas++;
+    try {
+      const runs = await llamar('GET');
+      const activos = runs.filter((r) => r.estado !== 'completed');
+      if (activos.length) { vio = true; aviso(`En curso: ${activos.map((r) => r.titulo.replace('Actualizar ', '')).join(', ')}…`); return; }
+      if (pedido && vueltas < 3) return; // GitHub tarda unos segundos en mostrar la corrida nueva
+      clearInterval(sondeo); sondeo = null;
+      if (!vio) return; // al abrir la app y no hay nada corriendo: no se avisa nada
+      const u = runs[0];
+      await cargar();
+      aviso(u && u.resultado === 'success' ? 'Listo, saldos actualizados.' : `Terminó con error (${u ? u.resultado : '?'}). Revisá el mail de GitHub.`, true);
+    } catch (e) { if (vueltas > 40) { clearInterval(sondeo); aviso('No pude ver el estado: ' + e.message, true); } }
+  };
+  setTimeout(mirar, pedido ? 6000 : 500); sondeo = setInterval(mirar, 10000);
+}
+
+async function verMovs(id) {
+  const c = datos.find((x) => String(x.cuenta_id) === String(id));
+  $('hTit').innerHTML = `${esc(NOMBRE[c.banco] || c.banco)} · ${esc(c.sociedad)}<small>${esc(c.nro_cuenta)}</small>`;
+  $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>';
+  $('hoja').classList.add('on');
+  const { data, error } = await sb.from('movimientos').select('fecha,hora,concepto,contraparte,importe').eq('cuenta_id', id)
+    .order('fecha', { ascending: false }).order('hora', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(150);
+  if (error) { $('hMovs').innerHTML = `<div class="vacio">${esc(error.message)}</div>`; return; }
+  $('hMovs').innerHTML = data.length ? data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
+    <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div></div>`).join('') : '<div class="vacio">Sin movimientos guardados en los últimos días.</div>';
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.abrir) { const b = t.dataset.abrir; abiertos.has(b) ? abiertos.delete(b) : abiertos.add(b);
+    try { localStorage.setItem('abiertos', JSON.stringify([...abiertos])); } catch (x) {} t.closest('.banco').classList.toggle('abierto'); }
+  else if (t.dataset.act) actualizar(t.dataset.act, t.dataset.cta);
+  else if (t.dataset.movs) verMovs(t.dataset.movs);
+});
+$('actTodo').onclick = () => actualizar('todos');
+$('recargar').onclick = () => cargar();
+$('hCerrar').onclick = () => $('hoja').classList.remove('on');
+$('hoja').onclick = (e) => { if (e.target.id === 'hoja') $('hoja').classList.remove('on'); };
+$('salir').onclick = async () => { await sb.auth.signOut(); mostrar(false); };
+
+$('fLogin').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('msg').textContent = 'Entrando…';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('clave').value });
+  if (error) { $('msg').textContent = /confirm/i.test(error.message) ? 'Falta confirmar el mail: abrí el link que te llegó.' : 'Mail o clave incorrectos.'; return; }
+  $('msg').textContent = ''; mostrar(true); cargar(); vigilar();
+});
+$('bCrear').onclick = async () => {
+  const email = $('email').value.trim(), password = $('clave').value;
+  if (!email || password.length < 8) { $('msg').textContent = 'Escribí tu mail y una clave de al menos 8 caracteres, y tocá de nuevo.'; return; }
+  const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split('#')[0] } });
+  $('msg').textContent = error ? 'No se pudo crear: ' + error.message : 'Listo. Te llegó un mail: abrí el link para confirmar y después ingresá.';
+};
+
+sb.auth.getSession().then(({ data }) => { const ok = !!data.session; mostrar(ok); if (ok) { cargar(); vigilar(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('cab').hidden) cargar(); });
+}
+</script>
+</body>
+</html>
