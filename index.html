@@ -158,6 +158,10 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 {
+// versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
+const VERSION = '2026-12-09-2130';
+fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
+  if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v); } }).catch(() => {});
 const URL_SB = 'https://sdytnmpzinbpfekfwckf.supabase.co';
 const KEY_SB = 'sb_publishable_U4uTnuTkFzsq6MbeNRa0TA_YWh_5dhH'; // clave pública: los permisos los controla la base (solo usuarios habilitados)
 const sb = supabase.createClient(URL_SB, KEY_SB);
