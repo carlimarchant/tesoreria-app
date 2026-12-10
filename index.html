@@ -162,7 +162,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1005';
+const VERSION = '2026-12-10-1130';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -171,7 +171,7 @@ const KEY_SB = 'sb_publishable_U4uTnuTkFzsq6MbeNRa0TA_YWh_5dhH'; // clave públi
 const sb = supabase.createClient(URL_SB, KEY_SB);
 const ORDEN = ['BPN', 'Credicoop', 'Nacion', 'Galicia', 'Santander', 'Macro', 'Hipotecario', 'Chubut'];
 const NOMBRE = { Nacion: 'Nación' };
-const CLAVE_ROBOT = { BPN: 'bpn', Credicoop: 'credicoop', Nacion: 'nacion', Galicia: 'galicia', Macro: 'macro', Hipotecario: 'hipotecario', Chubut: 'chubut', Santander: 'santander' };
+const CLAVE_ROBOT = { 'Mercado Pago': 'mercadopago', BPN: 'bpn', Credicoop: 'credicoop', Nacion: 'nacion', Galicia: 'galicia', Macro: 'macro', Hipotecario: 'hipotecario', Chubut: 'chubut', Santander: 'santander' };
 const POR_CUENTA = new Set(['BPN', 'Credicoop', 'Macro', 'Hipotecario', 'Chubut', 'Santander']);
 // categorías del tablero (Informe Diario)
 const TIPOS = ['Tarjeta de credito', 'Obras sociales', 'Mercado pago', 'Efectivo', 'Cuentas corrientes', 'Financiacion', 'Transferencias entre cuentas',
@@ -186,7 +186,7 @@ const usd = (c) => /USD/.test(c.descripcion || '') || /-USD$/.test(c.nro_cuenta)
 const aFecha = (t) => { if (!t) return null; const x = String(t).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d{2})$/, '$1:00'); const d = new Date(x); return isNaN(d) ? null : d; };
 const hora = (t) => { const d = aFecha(t); if (!d) return 'sin datos'; const hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? 'hoy ' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
-let datos = [], acuerdos = [], extras = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, modo = 'saldo';
+let datos = [], mpd = [], acuerdos = [], extras = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, modo = 'saldo';
 try { modo = localStorage.getItem('modo') || 'saldo'; } catch (e) {}
 // Regla del tablero: en el total, BPN y Credicoop restan sus negativos; en los demás bancos un disponible negativo cuenta 0
 const RESTA_NEG = new Set(['BPN', 'Credicoop']);
@@ -214,12 +214,13 @@ async function cargarYa(intento = 1) {
     const ses = await conTiempo(sesionValida(), 15000);
     if (!ses) { mostrar(false); $('msg').textContent = 'Tu sesión venció: ingresá de nuevo.'; return; }
     const hoyIso = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-    const [sal, ac, ax, ct] = await conTiempo(Promise.all([
+    const [sal, ac, ax, ct, mpr] = await conTiempo(Promise.all([
       sb.from('v_saldos').select('*'),
       sb.from('acuerdos_soc').select('banco,sociedad,importe'),
       // acuerdos especiales con vencimiento (ej. BPN pago de nómina): se suman solo hasta su fecha 'hasta' inclusive
       sb.from('acuerdos_extra').select('banco,sociedad,importe,hasta').gte('hasta', hoyIso),
       sb.from('cuentas').select('id,banco,sociedad'),
+      sb.from('v_mp').select('*').order('orden'),
     ]), 20000);
     const err = sal.error || ac.error;
     if (err) {
@@ -230,6 +231,7 @@ async function cargarYa(intento = 1) {
     acuerdos = ac.data || [];
     extras = ax.error ? [] : (ax.data || []);
     if (!ct.error) ctaTodas = Object.fromEntries(ct.data.map((c) => [c.id, c]));
+    mpd = mpr && !mpr.error ? (mpr.data || []) : [];
     if (!datos.length) {
       if (intento < 2) { await sb.auth.refreshSession(); return cargarYa(intento + 1); }
       $('lista').innerHTML = '<div class="vacio">Tu usuario todavía no está habilitado para ver saldos. Pedile a Carla que lo agregue.</div>'; $('total').textContent = '—'; return;
@@ -285,7 +287,7 @@ function dispBanco(b) {
 }
 
 function pintarDisp(bancos) {
-  const tot = bancos.reduce((a, b) => a + dispBanco(b).total, 0);
+  const tot = bancos.reduce((a, b) => a + dispBanco(b).total, 0) + Math.max(mpSaldo(), 0);
   $('totLbl').textContent = 'Disponible total (saldo + acuerdos)';
   $('total').textContent = '$ ' + millones(tot); $('total').classList.toggle('neg', tot < 0);
   const ult = datos.map((c) => c.actualizado).filter(Boolean).sort().pop();
@@ -301,7 +303,38 @@ function pintarDisp(bancos) {
           <div class="sal num ${f.disp < 0 ? 'neg' : ''}">$ ${$$(f.disp, 0)}</div></div>`).join('')}
         ${!RESTA_NEG.has(b) && d.filas.some((f) => f.disp < 0) ? '<div class="nota">Los disponibles en rojo no restan en el total del banco.</div>' : ''}
       </div></section>`;
-  }).join('');
+  }).join('') + tarjetaMP(true);
+}
+
+// Mercado Pago (API): saldo en cuenta + a liquidar por sociedad; las no autorizadas muestran el botón para autorizar
+const mpSaldo = () => mpd.filter((m) => m.autorizada).reduce((a, m) => a + Number(m.saldo || 0), 0);
+function tarjetaMP(conDisp) {
+  if (!mpd.length) return '';
+  const aut = mpd.filter((m) => m.autorizada), liq = aut.reduce((a, m) => a + Number(m.a_liquidar || 0), 0), t = mpSaldo();
+  const ult = aut.map((m) => m.actualizado).filter(Boolean).sort().pop();
+  return `<section class="banco ${abiertos.has('Mercado Pago') ? 'abierto' : ''}" data-b="Mercado Pago">
+    <button class="bhead" data-abrir="Mercado Pago"><span class="n">Mercado Pago<span class="t">${aut.length} de ${mpd.length} sociedades · a liquidar $ ${millones(liq)}${ult ? ' · ' + esc(hora(ult)) : ''}</span></span>
+      <span class="s num ${t < 0 ? 'neg' : ''}">$ ${millones(t)}</span><span class="chev">›</span></button>
+    <div class="cuentas">
+      ${aut.length ? '<div class="bact"><button class="lnk" data-act="Mercado Pago">Actualizar Mercado Pago</button></div>' : ''}
+      ${mpd.map((m) => m.autorizada ? `<div class="cta">
+          <div class="soc">${esc(m.soc)}</div>
+          <div class="det">${esc(m.nombre)}${m.error ? ' · <span class="neg">error: ' + esc(m.error) + '</span>' : ''}<br>saldo ${m.saldo_al ? 'al ' + esc(String(m.saldo_al).slice(11, 16) || m.saldo_al) : 'pendiente (MP arma el reporte, ~30 min)'} · a liquidar <span class="num">$ ${$$(m.a_liquidar || 0, 0)}</span></div>
+          <div class="sal num ${Number(m.saldo) < 0 ? 'neg' : ''}">$ ${$$(m.saldo || 0, 2)}</div></div>`
+        : `<div class="cta"><div class="soc">${esc(m.soc)}</div><div class="det">${esc(m.nombre)}<br>sin autorizar</div>
+          <div class="sal"><button class="mini" data-mpaut="${esc(m.soc)}">Autorizar</button></div></div>`).join('')}
+      <div class="nota">Para autorizar: abrí el link en un navegador donde esté iniciada la sesión de Mercado Pago <b>de esa sociedad</b> y tocá "Autorizar". Es una sola vez.</div>
+    </div></section>`;
+}
+async function autorizarMP(soc) {
+  aviso('Pidiendo el link de autorización de ' + soc + '…');
+  try {
+    const { data, error } = await sb.functions.invoke('mp-autorizar', { method: 'POST', body: { soc } });
+    if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (e) {} throw new Error(m); }
+    try { await navigator.clipboard.writeText(data.url); } catch (e) {}
+    aviso('Link copiado. Si no se abre solo, pegalo en el navegador donde está la sesión de MP de ' + soc + '.', true);
+    window.open(data.url, '_blank');
+  } catch (e) { aviso('No se pudo: ' + e.message, true); }
 }
 
 function pintar() {
@@ -309,11 +342,11 @@ function pintar() {
   if (modo === 'disp') { const bs = [...new Set(datos.map((c) => c.banco))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99); return pintarDisp(bs); }
   $('totLbl').textContent = 'Saldo total en pesos';
   const pesos = datos.filter((c) => !usd(c));
-  const total = pesos.reduce((a, c) => a + Number(c.saldo), 0);
+  const total = pesos.reduce((a, c) => a + Number(c.saldo), 0) + mpSaldo();
   $('total').textContent = '$ ' + millones(total);
   $('total').classList.toggle('neg', total < 0);
   const ult = datos.map((c) => c.actualizado).filter(Boolean).sort().pop();
-  $('subtot').textContent = `${pesos.length} cuentas · última actualización ${hora(ult)}`;
+  $('subtot').textContent = `${pesos.length} cuentas${mpd.some((m) => m.autorizada) ? ' + Mercado Pago' : ''} · última actualización ${hora(ult)}`;
   const bancos = [...new Set(datos.map((c) => c.banco))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99);
   $('lista').innerHTML = bancos.map((b) => {
     const cs = datos.filter((c) => c.banco === b).sort((x, y) => x.sociedad.localeCompare(y.sociedad) || usd(x) - usd(y));
@@ -332,7 +365,7 @@ function pintar() {
             ${POR_CUENTA.has(b) ? `<button class="mini" data-act="${esc(b)}" data-cta="${esc(c.nro_cuenta)}">Actualizar esta cuenta</button>` : ''}</div>
         </div>`).join('')}
       </div></section>`;
-  }).join('');
+  }).join('') + tarjetaMP(false);
 }
 
 async function llamar(metodo, cuerpo) {
@@ -559,6 +592,7 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta);
   else if (t.dataset.per) informe(t.dataset.per);
   else if (t.id === 'reintentar') cargar();
+  else if (t.dataset.mpaut) autorizarMP(t.dataset.mpaut);
   else if (t.dataset.nt) $('fNT').click();
   else if (t.dataset.mas) verMovs(t.dataset.mas, Number(t.dataset.off));
   else if (t.dataset.xls === 'informe') excelInforme();
