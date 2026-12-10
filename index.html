@@ -175,7 +175,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1420';
+const VERSION = '2026-12-10-1600';
 const revisarVersion = () => fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -297,7 +297,10 @@ function dispBanco(b) {
     const ac = Number((acuerdos.find((a) => a.banco === b && a.sociedad === s) || {}).importe || 0);
     const ex = extras.filter((a) => a.banco === b && a.sociedad === s);
     const esp = ex.reduce((a, x) => a + Number(x.importe), 0), hasta = ex.map((x) => x.hasta).sort()[0];
-    return { s, saldo, ac: ac + esp, esp, hasta, disp: saldo + ac + esp };
+    // 10/12: si el banco informa su propio disponible (BPN), se usa ese: descuenta cosas que no son acuerdos
+    const cc = cs.filter((c) => c.sociedad === s), banco = cc.length && cc.every((c) => c.disponible_banco != null);
+    const calc = saldo + ac + esp, disp = banco ? cc.reduce((a, c) => a + Number(c.disponible_banco), 0) : calc;
+    return { s, saldo, ac: ac + esp, esp, hasta, disp, dif: banco ? disp - calc : 0 };
   });
   const cuenta = (d) => (RESTA_NEG.has(b) ? d : Math.max(d, 0));
   return { filas, total: filas.reduce((a, f) => a + cuenta(f.disp), 0), acuerdo: filas.reduce((a, f) => a + f.ac, 0) };
@@ -316,7 +319,7 @@ function pintarDisp(bancos) {
         <span class="s num ${d.total < 0 ? 'neg' : ''}">$ ${millones(d.total)}</span><span class="chev">›</span></button>
       <div class="cuentas">${d.filas.map((f) => `<div class="dsoc">
           <div class="soc">${esc(f.s)}</div>
-          <div class="det">saldo <span class="num ${f.saldo < 0 ? 'neg' : ''}">${millones(f.saldo)}</span> · acuerdo <span class="num">${millones(f.ac)}</span>${f.esp ? `<br><span class="esp">incluye especial ${millones(f.esp)} hasta ${fmtEsp(f.hasta)}</span>` : ''}</div>
+          <div class="det">saldo <span class="num ${f.saldo < 0 ? 'neg' : ''}">${millones(f.saldo)}</span> · acuerdo <span class="num">${millones(f.ac)}</span>${f.esp ? `<br><span class="esp">incluye especial ${millones(f.esp)} hasta ${fmtEsp(f.hasta)}</span>` : ''}${Math.abs(f.dif) >= 1 ? `<br><span class="esp">el banco retiene ${millones(-f.dif)} (dato del banco)</span>` : ''}</div>
           <div class="sal num ${f.disp < 0 ? 'neg' : ''}">$ ${$$(f.disp, 0)}</div></div>`).join('')}
         ${!RESTA_NEG.has(b) && d.filas.some((f) => f.disp < 0) ? '<div class="nota">Los disponibles en rojo no restan en el total del banco.</div>' : ''}
       </div></section>`;
