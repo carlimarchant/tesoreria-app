@@ -175,7 +175,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1240';
+const VERSION = '2026-12-10-1255';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -370,12 +370,12 @@ function pintar() {
         <span class="s num ${t < 0 ? 'neg' : ''}">$ ${millones(t)}</span><span class="chev">›</span></button>
       <div class="cuentas">
         <div class="bact"><button class="lnk" data-act="${esc(b)}">Actualizar ${esc(NOMBRE[b] || b)}</button></div>
-        ${cs.map((c) => `<div class="cta">
+        ${cs.map((c) => `<div class="cta una">
           <div class="soc">${esc(c.sociedad)}</div>
-          <div class="det">${esc(c.nro_cuenta)}${usd(c) ? ' · USD' : ''}<br>${esc(hora(c.actualizado))}</div>
-          <div class="sal num ${Number(c.saldo) < 0 ? 'neg' : ''}">${usd(c) ? 'US$ ' : '$ '}${$$(c.saldo, 2)}</div>
+          <div class="det">${esc(c.nro_cuenta)}${usd(c) ? ' · USD' : ''} · ${esc(hora(c.actualizado))}</div>
           <div class="cbtns"><button class="mini" data-movs="${c.cuenta_id}">Movimientos</button>
-            ${POR_CUENTA.has(b) ? `<button class="mini" data-act="${esc(b)}" data-cta="${esc(c.nro_cuenta)}">Actualizar esta cuenta</button>` : ''}</div>
+            ${POR_CUENTA.has(b) ? `<button class="mini" data-act="${esc(b)}" data-cta="${esc(c.nro_cuenta)}">Actualizar</button>` : ''}</div>
+          <div class="sal num ${Number(c.saldo) < 0 ? 'neg' : ''}">${usd(c) ? 'US$ ' : '$ '}${$$(c.saldo, 2)}</div>
         </div>`).join('')}
       </div></section>`;
   }).join('') + tarjetaMP(false);
@@ -708,6 +708,10 @@ main{max-width:760px;margin:0;padding:12px 12px calc(env(safe-area-inset-bottom)
 .soc{font-size:12px;padding:4px 0;border-radius:6px;background:rgba(62,199,244,.10);color:var(--celeste)}
 .det{font-size:11px}
 .sal{font-size:14px}
+.cta.una{grid-template-columns:44px minmax(0,1fr) auto auto;gap:0 12px}
+.cta.una .cbtns{grid-column:auto;margin:0;gap:10px}
+.cta.una .mini{min-height:28px;padding:2px 0;font-size:12px;white-space:nowrap}
+@media (max-width:480px){.cta.una{gap:0 8px;padding:8px 10px}.cta.una .mini{font-size:11px}.cta.una .cbtns{gap:6px}}
 .mini{font-size:12px;min-height:28px}
 .lnk{font-size:13px;min-height:34px;padding:6px 10px}
 .bact{padding:8px 14px 2px}
