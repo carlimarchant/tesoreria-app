@@ -54,9 +54,10 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
 </style>
 <header id="cab" hidden>
   <div class="top"><div class="marca"><span class="logo"><img src="https://cdn.batitienda.com/baticloud/images/header_asset_597eb40575c8426ebd648c02346362c7_638571960510054336_0_m.webp" alt="Farmacias y Perfumerías Global"></span><span class="area">Tesorería</span></div><button class="salir" id="salir">Salir</button></div>
+  <div class="cab2"><div>
   <div class="modo" role="group" aria-label="Ver"><button id="mSaldo" aria-pressed="true">Saldo</button><button id="mDisp" aria-pressed="false">Disponible</button></div>
-  <div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
-  <div class="acts"><button class="btn pri" id="actTodo">Actualizar</button><button class="btn sec" id="verHoy">Informe</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel</button></div>
+  </div><div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
+  <div class="acts"><button class="btn pri" id="actTodo">Actualizar</button><button class="btn sec" id="verHoy">Informe</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel</button></div></div>
   <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
 </header>
 
@@ -160,7 +161,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-0920';
+const VERSION = '2026-12-10-0930';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -604,6 +605,18 @@ main{max-width:760px;margin:0;padding:12px 12px calc(env(safe-area-inset-bottom)
 .res.fuerte{font-size:15px}
 .cat summary{font-size:13px}
 .mas{margin:12px 0 0}
+/* compu: aprovechar el ancho (bancos en 2 columnas) sin centrar */
+@media(min-width:900px){
+header{padding-left:24px;padding-right:24px}
+header>*{max-width:1180px}
+.top{max-width:1180px}
+.cab2{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap;max-width:1180px}
+.cab2 .tot{margin-top:10px}
+main{max-width:1228px;padding:16px 24px 30px;column-count:2;column-gap:12px}
+main .banco{break-inside:avoid;margin-bottom:12px}
+main>.vacio{column-span:all}
+}
+@media(min-width:1500px){main{column-count:3;max-width:1700px}header>*,.top,.cab2{max-width:1650px}}
 </style>
 </body>
 </html>
