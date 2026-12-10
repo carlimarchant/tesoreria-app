@@ -48,7 +48,20 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
 .modo button{border:0;background:none;color:#a9cde3;border-radius:9px;padding:8px 16px;min-height:38px;font-weight:700;font-size:14px}
 .modo button[aria-pressed=true]{background:var(--celeste);color:#062236}
 .estado{display:none;margin-top:12px;background:rgba(242,178,51,.18);border-radius:10px;padding:10px 12px;font-size:14px}
-.estado.on{display:flex;gap:10px;align-items:center}
+.estado.on{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.estado .reloj{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:800;font-size:15px}
+.estado .cerrar{border:0;background:none;color:inherit;font-size:16px;padding:0 4px;min-height:auto}
+.estado.mal{background:rgba(221,40,122,.22)}
+.estado.bien{background:rgba(62,199,244,.18)}
+.estado.bien .dot,.estado.mal .dot{animation:none}
+.estado.mal .dot{background:var(--magenta)}
+.estado.bien .dot{background:var(--celeste)}
+.jobs{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.job{border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;background:rgba(255,255,255,.12)}
+.job.ok{background:rgba(62,199,244,.25)}
+.job.err{background:var(--magenta);color:#fff}
+.job.run{background:rgba(242,178,51,.3)}
+.berr{display:inline-block;margin-left:6px;background:var(--magenta);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--amb);animation:p 1.2s infinite;flex:none}
 @keyframes p{50%{opacity:.25}}
 </style>
@@ -59,7 +72,7 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
   </div><div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
   <div class="acts"><button class="btn pri" id="actTodo">Actualizar</button><button class="btn sec" id="verHoy">Informe</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel</button></div></div>
   <input type="file" id="fNT" accept=".xlsx,.xls" hidden>
-  <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
+  <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span><span class="reloj" id="reloj"></span><button class="cerrar" id="estCerrar" aria-label="Cerrar">✕</button><div class="jobs" id="jobs"></div></div>
 </header>
 
 <style>
@@ -162,7 +175,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1130';
+const VERSION = '2026-12-10-1240';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -186,7 +199,7 @@ const usd = (c) => /USD/.test(c.descripcion || '') || /-USD$/.test(c.nro_cuenta)
 const aFecha = (t) => { if (!t) return null; const x = String(t).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d{2})$/, '$1:00'); const d = new Date(x); return isNaN(d) ? null : d; };
 const hora = (t) => { const d = aFecha(t); if (!d) return 'sin datos'; const hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? 'hoy ' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
-let datos = [], mpd = [], acuerdos = [], extras = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, modo = 'saldo';
+let datos = [], mpd = [], acuerdos = [], extras = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, reloj = null, t0 = null, fallidos = new Set(), modo = 'saldo';
 try { modo = localStorage.getItem('modo') || 'saldo'; } catch (e) {}
 // Regla del tablero: en el total, BPN y Credicoop restan sus negativos; en los demás bancos un disponible negativo cuenta 0
 const RESTA_NEG = new Set(['BPN', 'Credicoop']);
@@ -353,7 +366,7 @@ function pintar() {
     const t = cs.filter((c) => !usd(c)).reduce((a, c) => a + Number(c.saldo), 0);
     const ult = cs.map((c) => c.actualizado).filter(Boolean).sort().pop();
     return `<section class="banco ${abiertos.has(b) ? 'abierto' : ''}" data-b="${esc(b)}">
-      <button class="bhead" data-abrir="${esc(b)}"><span class="n">${esc(NOMBRE[b] || b)}<span class="t">${cs.length} cuentas · ${esc(hora(ult))}</span></span>
+      <button class="bhead" data-abrir="${esc(b)}"><span class="n">${esc(NOMBRE[b] || b)}<span class="t">${cs.length} cuentas · ${esc(hora(ult))}${fallidos.has(b) ? '<span class="berr">✗ falló al actualizar</span>' : ''}</span></span>
         <span class="s num ${t < 0 ? 'neg' : ''}">$ ${millones(t)}</span><span class="chev">›</span></button>
       <div class="cuentas">
         <div class="bact"><button class="lnk" data-act="${esc(b)}">Actualizar ${esc(NOMBRE[b] || b)}</button></div>
@@ -376,15 +389,38 @@ async function llamar(metodo, cuerpo) {
 
 async function actualizar(banco, cuenta) {
   const que = banco === 'todos' ? 'todos los bancos' : (NOMBRE[banco] || banco) + (cuenta ? ' · cuenta ' + cuenta : '');
+  $('jobs').innerHTML = ''; $('estado').classList.remove('mal', 'bien');
+  arrancarReloj(Date.now());
   aviso(`Pidiendo actualización de ${que}…`);
   try {
     await llamar('POST', { banco: banco === 'todos' ? 'todos' : CLAVE_ROBOT[banco], cuenta: cuenta || '' });
     aviso(`Actualizando ${que}. Tarda entre 1 y 5 minutos; podés cerrar la app.`);
     vigilar(true);
-  } catch (e) { aviso('No se pudo pedir: ' + e.message, true); }
+  } catch (e) { pararReloj(); aviso('No se pudo pedir: ' + e.message, true); }
 }
 
-function aviso(t, fin) { $('estado').classList.add('on'); $('estadoTxt').textContent = t; if (fin) setTimeout(() => $('estado').classList.remove('on'), 6000); }
+// Reloj desde que se tocó Actualizar (si la app se reabre, cuenta desde que arrancó en GitHub).
+const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function arrancarReloj(desde) {
+  t0 = desde; try { localStorage.setItem('act_t0', String(desde)); } catch (e) {}
+  clearInterval(reloj);
+  const tic = () => { $('reloj').textContent = mmss(Date.now() - t0); };
+  tic(); reloj = setInterval(tic, 1000);
+}
+function pararReloj() { clearInterval(reloj); reloj = null; if (t0) $('reloj').textContent = mmss(Date.now() - t0); try { localStorage.removeItem('act_t0'); } catch (e) {} }
+const NOMBRE_JOB = Object.fromEntries(Object.entries(CLAVE_ROBOT).map(([k, v]) => [v, NOMBRE[k] || k]));
+const BANCO_JOB = Object.fromEntries(Object.entries(CLAVE_ROBOT).map(([k, v]) => [v, k]));
+function pintarJobs(js) {
+  $('jobs').innerHTML = (js || []).map((j) => {
+    const n = NOMBRE_JOB[j.banco] || j.banco;
+    const dur = j.inicio ? ' ' + mmss((j.fin ? new Date(j.fin) : new Date()) - new Date(j.inicio)) : '';
+    if (j.estado !== 'completed') return `<span class="job run">⏳ ${esc(n)}</span>`;
+    if (j.resultado === 'success') return `<span class="job ok">✓ ${esc(n)}${dur}</span>`;
+    return `<span class="job err">✗ ${esc(n)}${dur}</span>`;
+  }).join('');
+}
+
+function aviso(t, fin) { $('estado').classList.add('on'); $('estadoTxt').textContent = t; if (fin) setTimeout(() => { if (!$('jobs').innerHTML) $('estado').classList.remove('on'); }, 6000); }
 
 function vigilar(pedido = false) {
   clearInterval(sondeo);
@@ -394,13 +430,27 @@ function vigilar(pedido = false) {
     try {
       const runs = await llamar('GET');
       const activos = runs.filter((r) => r.estado !== 'completed');
-      if (activos.length) { vio = true; aviso(`En curso: ${activos.map((r) => r.titulo.replace('Actualizar ', '')).join(', ')}…`); return; }
+      if (activos.length) {
+        vio = true;
+        if (!reloj) { let g = null; try { g = Number(localStorage.getItem('act_t0')) || null; } catch (e) {} arrancarReloj(g || new Date(activos[0].inicio).getTime()); }
+        if (runs[0] && runs[0].estado !== 'completed') pintarJobs(runs[0].bancos);
+        aviso(`Actualizando: ${activos.map((r) => r.titulo.replace('Actualizar ', '')).join(', ')}…`); return;
+      }
       if (pedido && vueltas < 3) return; // GitHub tarda unos segundos en mostrar la corrida nueva
       clearInterval(sondeo); sondeo = null;
       if (!vio) return; // al abrir la app y no hay nada corriendo: no se avisa nada
       const u = runs[0];
+      pararReloj();
+      const js = (u && u.bancos) || [];
+      pintarJobs(js);
+      const malos = js.filter((j) => j.resultado !== 'success').map((j) => j.banco);
+      malos.forEach((k) => fallidos.add(BANCO_JOB[k] || k));
+      js.filter((j) => j.resultado === 'success').forEach((j) => fallidos.delete(BANCO_JOB[j.banco] || j.banco));
       await cargar();
-      aviso(u && u.resultado === 'success' ? 'Listo, saldos actualizados.' : `Terminó con error (${u ? u.resultado : '?'}). Revisá el mail de GitHub.`, true);
+      const ok = u && u.resultado === 'success';
+      $('estado').classList.add(ok ? 'bien' : 'mal');
+      aviso(ok ? `Listo en ${$('reloj').textContent}, saldos actualizados.`
+        : `Terminó en ${$('reloj').textContent}. Fallaron: ${malos.map((k) => NOMBRE_JOB[k] || k).join(', ') || '?'}. El resto quedó actualizado.`);
     } catch (e) { if (vueltas > 40) { clearInterval(sondeo); aviso('No pude ver el estado: ' + e.message, true); } }
   };
   setTimeout(mirar, pedido ? 6000 : 500); sondeo = setInterval(mirar, 10000);
@@ -602,6 +652,7 @@ document.addEventListener('click', (e) => {
 $('mSaldo').onclick = () => { modo = 'saldo'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('mDisp').onclick = () => { modo = 'disp'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('actTodo').onclick = () => actualizar('todos');
+$('estCerrar').onclick = () => { $('estado').classList.remove('on', 'mal', 'bien'); $('jobs').innerHTML = ''; };
 $('recargar').onclick = () => cargar();
 $('fNT').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) subirNT(f); };
 $('hCerrar').onclick = () => { $('hoja').classList.remove('on'); periodo = null; };
