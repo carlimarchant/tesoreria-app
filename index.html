@@ -162,7 +162,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1000';
+const VERSION = '2026-12-10-1005';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -182,7 +182,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const $$ = (n, d = 0) => Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const millones = (n) => (Math.abs(n) >= 1e6 ? $$(n / 1e6, 1) + ' M' : $$(n, 0));
 const usd = (c) => /USD/.test(c.descripcion || '') || /-USD$/.test(c.nro_cuenta);
-const hora = (t) => { if (!t) return 'sin datos'; const d = new Date(t); const hoy = new Date().toDateString() === d.toDateString();
+// Safari viejo (iPhone) no entiende fechas con microsegundos ("…:01.123456+00:00") y la pantalla se rompía: se recortan a milisegundos
+const aFecha = (t) => { if (!t) return null; const x = String(t).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/([+-]\d{2})$/, '$1:00'); const d = new Date(x); return isNaN(d) ? null : d; };
+const hora = (t) => { const d = aFecha(t); if (!d) return 'sin datos'; const hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? 'hoy ' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); };
 let datos = [], acuerdos = [], extras = [], ctaTodas = {}, abiertos = new Set(), sondeo = null, modo = 'saldo';
 try { modo = localStorage.getItem('modo') || 'saldo'; } catch (e) {}
@@ -259,7 +261,7 @@ function excelSaldos() {
   const bancos = [...new Set(datos.map((c) => c.banco))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99);
   const saldos = bancos.flatMap((b) => datos.filter((c) => c.banco === b).sort((x, y) => x.sociedad.localeCompare(y.sociedad)).map((c) => ({
     Banco: NOMBRE[b] || b, Sociedad: c.sociedad, Cuenta: c.nro_cuenta, Moneda: usd(c) ? 'USD' : 'ARS', Saldo: Number(c.saldo),
-    'Actualizado': c.actualizado ? new Date(c.actualizado).toLocaleString('es-AR') : '' })));
+    'Actualizado': aFecha(c.actualizado) ? aFecha(c.actualizado).toLocaleString('es-AR') : '' })));
   const disp = bancos.flatMap((b) => dispBanco(b).filas.map((f) => ({ Banco: NOMBRE[b] || b, Sociedad: f.s, Saldo: f.saldo, 'Acuerdo base': f.ac - f.esp,
     'Acuerdo especial': f.esp || 0, 'Especial hasta': f.hasta ? f.hasta.split('-').reverse().join('/') : '', Disponible: f.disp })));
   const tot = bancos.map((b) => { const d = dispBanco(b); return { Banco: NOMBRE[b] || b, Acuerdos: d.acuerdo, 'Disponible (regla tablero)': d.total }; });
@@ -538,7 +540,7 @@ async function verMovs(id, off = 0) {
   document.querySelectorAll('[data-mas]').forEach((x) => x.remove());
   const mas = data.length === 150 ? `<button class="lnk mas" data-mas="${id}" data-off="${off + 150}">Ver movimientos anteriores</button>` : '';
   const bxc = !off && data.length ? `<button class="lnk mas" data-xlscta="${id}">Descargar Excel de esta cuenta (todo el histórico)</button>` : '';
-  const html = data.length ? bxc + data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}${nroCpbte(m)}</div></div>
+  const html = data.length ? bxc + data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${aFecha(m.hora) ? ' ' + esc(aFecha(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}${nroCpbte(m)}</div></div>
     <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div>
     <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}" title="Cambiar categoría">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`).join('') + mas : '<div class="vacio">Sin movimientos guardados.</div>';
   if (off) $('hMovs').insertAdjacentHTML('beforeend', html); else $('hMovs').innerHTML = html;
