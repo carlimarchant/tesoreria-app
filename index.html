@@ -58,6 +58,7 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
   <div class="modo" role="group" aria-label="Ver"><button id="mSaldo" aria-pressed="true">Saldo</button><button id="mDisp" aria-pressed="false">Disponible</button></div>
   </div><div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
   <div class="acts"><button class="btn pri" id="actTodo">Actualizar</button><button class="btn sec" id="verHoy">Informe</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel</button></div></div>
+  <input type="file" id="fNT" accept=".xlsx,.xls" hidden>
   <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
 </header>
 
@@ -161,7 +162,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-0930';
+const VERSION = '2026-12-10-1000';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -434,6 +435,40 @@ async function traerMovs(desde, hasta) {
 // número de cheque / comprobante (Credicoop lo trae en la columna Comprobante)
 const esCheque = (m) => /CHEQ/i.test(m.concepto || '');
 const nroCpbte = (m) => m.comprobante ? ` · <b>${esCheque(m) ? 'Cheque' : 'Cpbte'} ${esc(m.comprobante)}</b>` : '';
+// NO TILDADOS: se sube el Excel que arma Carla; la base busca cada cheque pagado y le pone el tipo de obligación y el proveedor
+async function subirNT(file) {
+  if (!window.XLSX) { aviso('No se pudo cargar el lector de Excel. Probá de nuevo.', true); return; }
+  aviso('Leyendo ' + file.name + '…');
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const norm = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    let filas = null;
+    for (const nom of wb.SheetNames) { // la hoja con encabezados ECHEQ / cheque / TIPO DE OBLIGACION (normalmente "Cheques Resumen")
+      const a = XLSX.utils.sheet_to_json(wb.Sheets[nom], { header: 1, raw: true });
+      const h = (a[0] || []).map(norm);
+      if (h.includes('cheque') && h.includes('tipo de obligacion')) {
+        const col = (n) => h.indexOf(n);
+        const fecha = (v) => v instanceof Date ? isoDia(v) : (typeof v === 'number' ? isoDia(new Date(Math.round((v - 25569) * 864e5) + 12 * 36e5)) : '');
+        filas = a.slice(1).filter((r) => r[col('cheque')]).map((r) => ({
+          cheque: String(r[col('cheque')]).replace(/\D/g, '').replace(/^0+/, ''), echeq: col('echeq') >= 0 && r[col('echeq')] ? String(r[col('echeq')]).replace(/\D/g, '').replace(/^0+/, '') : '',
+          empresa: r[col('empresa')] || '', tipo: r[col('tipo de obligacion')] || '', proveedor: r[col('proveedor')] || '', soc: col('soc abreviado') >= 0 ? String(r[col('soc abreviado')] || '').toUpperCase() : '',
+          monto: typeof r[col('monto')] === 'number' ? r[col('monto')] : '', emision: fecha(r[col('emision')]), pago: fecha(r[col('pago')]), estado: r[col('estado')] || '' }));
+        break;
+      }
+    }
+    if (!filas) { aviso('No encontré la hoja de cheques (con columnas "cheque" y "TIPO DE OBLIGACION").', true); return; }
+    let n = 0, k = 0;
+    for (let i = 0; i < filas.length; i += 2000) {
+      aviso(`Subiendo cheques ${Math.min(i + 2000, filas.length)} de ${filas.length}…`);
+      const { data, error } = await sb.rpc('cargar_no_tildados', { filas: filas.slice(i, i + 2000) });
+      if (error) throw error;
+      n += data.cheques; k += data.reclasificados;
+    }
+    aviso(`Listo: ${n} cheques cargados, ${k} movimientos clasificados con NO TILDADOS.`, true);
+    if (periodo && $('hTit').textContent.startsWith('Informe')) informe(periodo.clave, periodo.desde, periodo.hasta);
+  } catch (e) { aviso('No se pudo subir: ' + (e.message || e), true); }
+}
+
 function excelInforme() {
   const { data, cta, desde, hasta } = ultimoInforme; const sec = {};
   for (const [s, cats] of INFORME) for (const [lab] of cats) sec[lab] = s;
@@ -488,7 +523,7 @@ async function informe(clave, desde, hasta) {
   const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
   html += `<div class="res fuerte"><span>Resultado neto</span><b class="num ${neto < 0 ? 'neg' : ''}">${$$(neto, 0)}</b></div>`;
   if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas y otros sin línea en el informe · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
-  const bx = data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '';
+  const bx = (data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '') + '<button class="lnk mas" data-nt="1">Subir NO TILDADOS (clasifica los cheques)</button>';
   $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? bx + html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
 }
 
@@ -522,6 +557,7 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta);
   else if (t.dataset.per) informe(t.dataset.per);
   else if (t.id === 'reintentar') cargar();
+  else if (t.dataset.nt) $('fNT').click();
   else if (t.dataset.mas) verMovs(t.dataset.mas, Number(t.dataset.off));
   else if (t.dataset.xls === 'informe') excelInforme();
   else if (t.dataset.xlscta) excelCuenta(t.dataset.xlscta);
@@ -531,6 +567,7 @@ $('mSaldo').onclick = () => { modo = 'saldo'; try { localStorage.setItem('modo',
 $('mDisp').onclick = () => { modo = 'disp'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('actTodo').onclick = () => actualizar('todos');
 $('recargar').onclick = () => cargar();
+$('fNT').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) subirNT(f); };
 $('hCerrar').onclick = () => { $('hoja').classList.remove('on'); periodo = null; };
 $('hoja').onclick = (e) => { if (e.target.id === 'hoja') $('hoja').classList.remove('on'); };
 $('salir').onclick = async () => { await sb.auth.signOut(); mostrar(false); };
