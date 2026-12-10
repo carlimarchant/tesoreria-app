@@ -175,7 +175,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1255';
+const VERSION = '2026-12-10-1300';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -432,7 +432,7 @@ function vigilar(pedido = false) {
       const activos = runs.filter((r) => r.estado !== 'completed');
       if (activos.length) {
         vio = true;
-        if (!reloj) { let g = null; try { g = Number(localStorage.getItem('act_t0')) || null; } catch (e) {} arrancarReloj(g || new Date(activos[0].inicio).getTime()); }
+        if (!reloj) { const ini = new Date(activos[0].inicio).getTime(); let g = null; try { g = Number(localStorage.getItem('act_t0')) || null; } catch (e) {} arrancarReloj(g && g > ini - 120000 && g < ini + 60000 ? g : ini); } // solo usa la hora guardada si corresponde a esta corrida
         if (runs[0] && runs[0].estado !== 'completed') pintarJobs(runs[0].bancos);
         aviso(`Actualizando: ${activos.map((r) => r.titulo.replace('Actualizar ', '')).join(', ')}…`); return;
       }
