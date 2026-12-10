@@ -56,7 +56,7 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
   <div class="top"><h1>Tesorería Global</h1><button class="salir" id="salir">Salir</button></div>
   <div class="modo" role="group" aria-label="Ver"><button id="mSaldo" aria-pressed="true">Saldo</button><button id="mDisp" aria-pressed="false">Disponible</button></div>
   <div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
-  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="verHoy">Informe diario</button><button class="btn sec" id="recargar">Refrescar</button></div>
+  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="verHoy">Informe diario</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel saldos</button></div>
   <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
 </header>
 
@@ -155,6 +155,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 </div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 {
 const URL_SB = 'https://sdytnmpzinbpfekfwckf.supabase.co';
@@ -202,6 +203,32 @@ async function cargar() {
 }
 
 const fmtEsp = (d) => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+function bajarExcel(nombre, hojas) {
+  if (!window.XLSX) { aviso('No se pudo cargar el generador de Excel. Probá de nuevo.', true); return; }
+  const wb = XLSX.utils.book_new();
+  for (const [titulo, filas, anchos] of hojas) {
+    const ws = XLSX.utils.json_to_sheet(filas.length ? filas : [{ '': 'Sin datos' }], { cellDates: true, dateNF: 'dd/mm/yyyy' });
+    if (anchos) ws['!cols'] = anchos.map((w) => ({ wch: w }));
+    const ref = ws['!ref'] && XLSX.utils.decode_range(ws['!ref']);
+    if (ref) for (let r = 1; r <= ref.e.r; r++) for (let c = 0; c <= ref.e.c; c++) { const cel = ws[XLSX.utils.encode_cell({ r, c })]; if (cel && cel.t === 'n') cel.z = '#,##0.00'; }
+    XLSX.utils.book_append_sheet(wb, ws, titulo.slice(0, 31));
+  }
+  XLSX.writeFile(wb, nombre);
+}
+const comoFecha = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const hoyArch = () => isoDia(new Date()).split('-').reverse().join('');
+function excelSaldos() {
+  const bancos = [...new Set(datos.map((c) => c.banco))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99);
+  const saldos = bancos.flatMap((b) => datos.filter((c) => c.banco === b).sort((x, y) => x.sociedad.localeCompare(y.sociedad)).map((c) => ({
+    Banco: NOMBRE[b] || b, Sociedad: c.sociedad, Cuenta: c.nro_cuenta, Moneda: usd(c) ? 'USD' : 'ARS', Saldo: Number(c.saldo),
+    'Actualizado': c.actualizado ? new Date(c.actualizado).toLocaleString('es-AR') : '' })));
+  const disp = bancos.flatMap((b) => dispBanco(b).filas.map((f) => ({ Banco: NOMBRE[b] || b, Sociedad: f.s, Saldo: f.saldo, 'Acuerdo base': f.ac - f.esp,
+    'Acuerdo especial': f.esp || 0, 'Especial hasta': f.hasta ? f.hasta.split('-').reverse().join('/') : '', Disponible: f.disp })));
+  const tot = bancos.map((b) => { const d = dispBanco(b); return { Banco: NOMBRE[b] || b, Acuerdos: d.acuerdo, 'Disponible (regla tablero)': d.total }; });
+  bajarExcel(`Saldos_${hoyArch()}.xlsx`, [['Saldos', saldos, [12, 9, 20, 7, 18, 18]], ['Disponible', disp, [12, 9, 18, 16, 16, 13, 18]], ['Total por banco', tot, [12, 18, 24]]]);
+}
+let ultimoInforme = null, ultimaCuenta = null;
+
 function dispBanco(b) {
   const cs = datos.filter((c) => c.banco === b && !usd(c));
   const socs = new Set(cs.map((c) => c.sociedad)); extras.filter((a) => a.banco === b).forEach((a) => socs.add(a.sociedad));
@@ -367,6 +394,31 @@ async function traerMovs(desde, hasta) {
   return todos;
 }
 
+function excelInforme() {
+  const { data, cta, desde, hasta } = ultimoInforme; const sec = {};
+  for (const [s, cats] of INFORME) for (const [lab] of cats) sec[lab] = s;
+  const filas = data.map((m) => { const c = cta[m.cuenta_id] || {}, k = categoria(m);
+    return { Fecha: comoFecha(m.fecha), Banco: NOMBRE[c.banco] || c.banco || '', Sociedad: c.sociedad || '', Concepto: m.concepto || '', Contraparte: m.contraparte || '',
+      Importe: Number(m.importe), Clasificación: m.tipo || 'Sin clasificar', Sección: k ? sec[k] : 'FUERA DEL INFORME', 'Línea informe': k || '', Revisar: m.revisar ? 'sí' : '' }; });
+  const res = [];
+  for (const [s, cats] of INFORME) { let t = 0; for (const [lab] of cats) { const v = filas.filter((f) => f['Línea informe'] === lab).reduce((a, f) => a + f.Importe, 0); if (v) res.push({ Sección: s, Línea: lab, Importe: v }); t += v; } res.push({ Sección: s, Línea: 'TOTAL ' + s, Importe: t }); }
+  const nom = desde === hasta ? desde.split('-').reverse().join('') : desde.split('-').reverse().join('') + '_al_' + hasta.split('-').reverse().join('');
+  bajarExcel(`Movimientos_${nom}.xlsx`, [['Movimientos', filas, [11, 12, 9, 50, 30, 18, 24, 18, 24, 8]], ['Resumen informe', res, [16, 26, 18]]]);
+}
+
+async function excelCuenta(id) {
+  const c = datos.find((x) => String(x.cuenta_id) === String(id)) || ctaTodas[id] || {};
+  let todos = [];
+  for (let i = 0; i < 50; i++) {
+    const { data, error } = await sb.from('v_movimientos').select('fecha,concepto,contraparte,importe,tipo,revisar').eq('cuenta_id', id)
+      .order('fecha', { ascending: false }).order('id', { ascending: false }).range(i * 1000, i * 1000 + 999);
+    if (error) { aviso('No se pudo bajar: ' + error.message, true); return; }
+    todos = todos.concat(data); if (data.length < 1000) break;
+  }
+  bajarExcel(`Movimientos_${(NOMBRE[c.banco] || c.banco || '')}_${c.sociedad || ''}_${hoyArch()}.xlsx`.replace(/\s+/g, ''), [['Movimientos', todos.map((m) => ({
+    Fecha: comoFecha(m.fecha), Concepto: m.concepto || '', Contraparte: m.contraparte || '', Importe: Number(m.importe), Clasificación: m.tipo || 'Sin clasificar', Revisar: m.revisar ? 'sí' : '' })), [11, 50, 30, 18, 24, 8]]]);
+}
+
 async function informe(clave, desde, hasta) {
   if (clave !== 'elegir') [desde, hasta] = rango(clave);
   periodo = { clave, desde, hasta };
@@ -377,6 +429,7 @@ async function informe(clave, desde, hasta) {
   $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}<div class="vacio">Cargando…</div>`; $('hoja').classList.add('on');
   let data; try { data = await traerMovs(desde, hasta); } catch (e) { $('hMovs').lastElementChild.textContent = e.message; return; }
   const cta = { ...ctaTodas, ...Object.fromEntries(datos.map((c) => [c.cuenta_id, c])) };
+  ultimoInforme = { data, cta, desde, hasta };
   const g = {}, fuera = [];
   for (const m of data) { const k = categoria(m); if (k) (g[k] = g[k] || []).push(m); else fuera.push(m); }
   const suma = (ms) => ms.reduce((a, m) => a + Number(m.importe), 0);
@@ -395,7 +448,8 @@ async function informe(clave, desde, hasta) {
   const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
   html += `<div class="res fuerte"><span>Resultado neto</span><b class="num ${neto < 0 ? 'neg' : ''}">${$$(neto, 0)}</b></div>`;
   if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas y otros sin línea en el informe · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
-  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
+  const bx = data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '';
+  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? bx + html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
 }
 
 async function verMovs(id, off = 0) {
@@ -408,7 +462,8 @@ async function verMovs(id, off = 0) {
   if (error) { $('hMovs').innerHTML = `<div class="vacio">${esc(error.message)}</div>`; return; }
   document.querySelectorAll('[data-mas]').forEach((x) => x.remove());
   const mas = data.length === 150 ? `<button class="lnk mas" data-mas="${id}" data-off="${off + 150}">Ver movimientos anteriores</button>` : '';
-  const html = data.length ? data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
+  const bxc = !off && data.length ? `<button class="lnk mas" data-xlscta="${id}">Descargar Excel de esta cuenta (todo el histórico)</button>` : '';
+  const html = data.length ? bxc + data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${m.hora ? ' ' + esc(new Date(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}</div></div>
     <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div>
     <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}" title="Cambiar categoría">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`).join('') + mas : '<div class="vacio">Sin movimientos guardados.</div>';
   if (off) $('hMovs').insertAdjacentHTML('beforeend', html); else $('hMovs').innerHTML = html;
@@ -427,6 +482,9 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta);
   else if (t.dataset.per) informe(t.dataset.per);
   else if (t.dataset.mas) verMovs(t.dataset.mas, Number(t.dataset.off));
+  else if (t.dataset.xls === 'informe') excelInforme();
+  else if (t.dataset.xlscta) excelCuenta(t.dataset.xlscta);
+  else if (t.id === 'xlsSaldos') excelSaldos();
 });
 $('mSaldo').onclick = () => { modo = 'saldo'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
 $('mDisp').onclick = () => { modo = 'disp'; try { localStorage.setItem('modo', modo); } catch (e) {} pintar(); };
