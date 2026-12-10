@@ -53,10 +53,10 @@ header{background:var(--head);border-bottom:2px solid var(--azul);color:#fff;pad
 @keyframes p{50%{opacity:.25}}
 </style>
 <header id="cab" hidden>
-  <div class="top"><h1>Tesorería Global</h1><button class="salir" id="salir">Salir</button></div>
+  <div class="top"><div class="marca"><span class="logo"><img src="https://cdn.batitienda.com/baticloud/images/header_asset_597eb40575c8426ebd648c02346362c7_638571960510054336_0_m.webp" alt="Farmacias y Perfumerías Global"></span><span class="area">Tesorería</span></div><button class="salir" id="salir">Salir</button></div>
   <div class="modo" role="group" aria-label="Ver"><button id="mSaldo" aria-pressed="true">Saldo</button><button id="mDisp" aria-pressed="false">Disponible</button></div>
   <div class="tot"><div class="lbl" id="totLbl">Saldo total en pesos</div><div class="big num" id="total">—</div><div class="sub" id="subtot"></div></div>
-  <div class="acts"><button class="btn pri" id="actTodo">Actualizar todo</button><button class="btn sec" id="verHoy">Informe diario</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel saldos</button></div>
+  <div class="acts"><button class="btn pri" id="actTodo">Actualizar</button><button class="btn sec" id="verHoy">Informe</button><button class="btn sec" id="recargar">Refrescar</button><button class="btn sec" id="xlsSaldos">Excel</button></div>
   <div class="estado" id="estado"><span class="dot"></span><span id="estadoTxt"></span></div>
 </header>
 
@@ -102,8 +102,9 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 .msg{margin-top:14px;font-size:14px;min-height:20px}
 </style>
 <section class="login" id="login" hidden>
-  <h1>Tesorería <span>Global</span></h1>
-  <p>Saldos de todos los bancos, al día.</p>
+  <span class="logo grande"><img src="https://cdn.batitienda.com/baticloud/images/header_asset_597eb40575c8426ebd648c02346362c7_638571960510054336_0_m.webp" alt="Farmacias y Perfumerías Global"></span>
+  <h1>Tesorería</h1>
+  <p>Saldos y movimientos de todos los bancos, al día.</p>
   <form id="fLogin">
     <label for="email">Mail</label><input id="email" type="email" autocomplete="email" required>
     <label for="clave">Clave</label><input id="clave" type="password" autocomplete="current-password" required minlength="8">
@@ -134,8 +135,8 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 .fechas{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
 .fechas label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:4px}
 .fechas input{font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.sec,.res{display:flex;justify-content:space-between;gap:10px;padding:14px 0 8px;font-weight:800;letter-spacing:.04em}
-.sec{color:var(--celeste);border-bottom:2px solid var(--azul);margin-top:8px}
+.secc,.res{display:flex;justify-content:space-between;gap:10px;padding:14px 0 8px;font-weight:800;letter-spacing:.04em}
+.secc{color:var(--celeste);border-bottom:2px solid var(--azul);margin-top:8px}
 .res{border-top:1px solid var(--line);font-size:15px;letter-spacing:0;margin-top:4px}
 .res.fuerte{font-size:17px;border-top:2px solid var(--celeste)}
 .cat{border-bottom:1px solid var(--line)}
@@ -159,7 +160,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-0900';
+const VERSION = '2026-12-10-0920';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -480,7 +481,7 @@ async function informe(clave, desde, hasta) {
   const tot = {}; let html = '';
   for (const [sec, cats] of INFORME) {
     const con = cats.filter(([lab]) => g[lab]); tot[sec] = con.reduce((a, [lab]) => a + suma(g[lab]), 0);
-    html += `<div class="sec"><span>${sec}</span><b class="num ${tot[sec] < 0 ? 'neg' : ''}">${$$(tot[sec], 0)}</b></div>` + (con.length ? con.map(([lab]) => linea(lab, g[lab])).join('') : '<div class="f0">Sin movimientos</div>');
+    html += `<div class="secc"><span>${sec}</span><b class="num ${tot[sec] < 0 ? 'neg' : ''}">${$$(tot[sec], 0)}</b></div>` + (con.length ? con.map(([lab]) => linea(lab, g[lab])).join('') : '<div class="f0">Sin movimientos</div>');
     if (sec === 'EGRESOS') { const r = tot.INGRESOS + tot.EGRESOS; html += `<div class="res"><span>Resultado operativo</span><b class="num ${r < 0 ? 'neg' : ''}">${$$(r, 0)}</b></div>`; }
   }
   const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
@@ -551,5 +552,58 @@ sb.auth.onAuthStateChange((ev, ses) => { if (ev === 'SIGNED_IN' && ses && !datos
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('cab').hidden) cargar(); });
 }
 </script>
+<style>
+/* 10/12 Carla: más prolijo, letra más chica, alineado a la izquierda, con el logo de Global */
+body{font-size:14px;line-height:1.4}
+header{padding:calc(env(safe-area-inset-top) + 10px) 16px 14px;background:linear-gradient(180deg,#0b2f4a,#071d2e)}
+header>*{max-width:760px}
+.marca{display:flex;align-items:center;gap:10px}
+.logo{display:inline-flex;background:#fff;border-radius:10px;padding:0 4px;box-shadow:0 2px 10px rgba(0,0,0,.25);overflow:hidden}
+.logo img{height:46px;width:auto;display:block;margin:-6px 0}
+.logo.grande img{height:70px;margin:-8px 0}
+.area{font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--celeste);text-transform:uppercase}
+.salir{font-size:13px}
+.modo{margin-top:12px}
+.modo button{font-size:13px;padding:6px 14px;min-height:34px}
+.tot{margin-top:10px}
+.tot .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.tot .big{font-size:clamp(24px,6.5vw,30px);font-weight:800}
+.tot .sub{font-size:12px}
+.acts{gap:6px;margin-top:12px}
+.btn{font-size:12.5px;border-radius:10px;padding:8px 10px;min-height:38px;font-weight:700}
+.btn.sec{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14)}
+.estado{font-size:13px}
+main{max-width:760px;margin:0;padding:12px 12px calc(env(safe-area-inset-bottom) + 24px)}
+.banco{border-radius:12px;margin-bottom:10px;background:linear-gradient(180deg,#0f2232,#0c1c2a);box-shadow:0 1px 0 rgba(255,255,255,.03) inset}
+.bhead{padding:12px 14px}
+.bhead .n{font-size:15px;font-weight:800}
+.bhead .s{font-size:15px}
+.bhead .t{font-size:11px}
+.cta,.dsoc{grid-template-columns:44px 1fr auto;padding:10px 14px;gap:2px 10px}
+.soc{font-size:12px;padding:4px 0;border-radius:6px;background:rgba(62,199,244,.10);color:var(--celeste)}
+.det{font-size:11px}
+.sal{font-size:14px}
+.mini{font-size:12px;min-height:28px}
+.lnk{font-size:13px;min-height:34px;padding:6px 10px}
+.bact{padding:8px 14px 2px}
+.vacio{text-align:left;padding:24px 14px}
+.login{margin:0;max-width:400px;padding:calc(env(safe-area-inset-top) + 40px) 22px 30px}
+.login h1{font-size:24px;margin:18px 0 4px}
+.login p{font-size:14px}
+.login input{font-size:16px;padding:11px 12px;border-radius:10px}
+.login label{font-size:13px}
+.login .alt{text-align:left;padding:10px 0}
+.phead h2{font-size:16px}
+.phead small{font-size:12px}
+.mov .c{font-size:13px}
+.mov .f{font-size:11px}
+.mov .i{font-size:13px}
+.chip{font-size:11px;min-height:26px;padding:3px 9px}
+.opt{font-size:12px;min-height:30px}
+.secc,.res{font-size:13px}
+.res.fuerte{font-size:15px}
+.cat summary{font-size:13px}
+.mas{margin:12px 0 0}
+</style>
 </body>
 </html>
