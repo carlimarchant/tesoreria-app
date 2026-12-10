@@ -169,10 +169,10 @@ fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r
 const URL_SB = 'https://sdytnmpzinbpfekfwckf.supabase.co';
 const KEY_SB = 'sb_publishable_U4uTnuTkFzsq6MbeNRa0TA_YWh_5dhH'; // clave pública: los permisos los controla la base (solo usuarios habilitados)
 const sb = supabase.createClient(URL_SB, KEY_SB);
-const ORDEN = ['BPN', 'Credicoop', 'Nacion', 'Galicia', 'Macro', 'Hipotecario', 'Chubut'];
+const ORDEN = ['BPN', 'Credicoop', 'Nacion', 'Galicia', 'Santander', 'Macro', 'Hipotecario', 'Chubut'];
 const NOMBRE = { Nacion: 'Nación' };
-const CLAVE_ROBOT = { BPN: 'bpn', Credicoop: 'credicoop', Nacion: 'nacion', Galicia: 'galicia', Macro: 'macro', Hipotecario: 'hipotecario', Chubut: 'chubut' };
-const POR_CUENTA = new Set(['BPN', 'Credicoop', 'Macro', 'Hipotecario', 'Chubut']);
+const CLAVE_ROBOT = { BPN: 'bpn', Credicoop: 'credicoop', Nacion: 'nacion', Galicia: 'galicia', Macro: 'macro', Hipotecario: 'hipotecario', Chubut: 'chubut', Santander: 'santander' };
+const POR_CUENTA = new Set(['BPN', 'Credicoop', 'Macro', 'Hipotecario', 'Chubut', 'Santander']);
 // categorías del tablero (Informe Diario)
 const TIPOS = ['Tarjeta de credito', 'Obras sociales', 'Mercado pago', 'Efectivo', 'Cuentas corrientes', 'Financiacion', 'Transferencias entre cuentas',
   'Impuestos bancarios', 'Impuestos arca', 'Comisiones bancarias', 'Intereses bancarios', 'Servicios contratados', 'Tasas y servicios', 'Sueldos',
