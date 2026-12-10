@@ -175,7 +175,7 @@ main{padding:14px 14px calc(env(safe-area-inset-bottom) + 30px);max-width:720px;
 <script>
 {
 // versión: si en el servidor hay una más nueva, la app se recarga sola (el celu a veces guarda la vieja)
-const VERSION = '2026-12-10-1300';
+const VERSION = '2026-12-10-1310';
 fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.text() : '').then((v) => { v = v.trim();
   if (/access_token|error_description/.test(location.hash)) return; // volviendo del mail de confirmación: no recargar (se perdería el ingreso)
   if (v && v !== VERSION && sessionStorage.getItem('recargado') !== v) { sessionStorage.setItem('recargado', v); location.replace(location.pathname + '?v=' + v + location.hash); } }).catch(() => {});
@@ -469,7 +469,7 @@ async function guardarTipo(b) {
   const chip = document.querySelector(`[data-tipo="${b.dataset.mov}"]`);
   if (chip) { chip.textContent = b.dataset.nuevo; chip.classList.remove('rev'); }
   b.closest('.picker').remove();
-  if (periodo && $('hTit').textContent.startsWith('Informe')) informe(periodo.clave, periodo.desde, periodo.hasta);
+  if (periodo && !periodo.lista) informe(periodo.clave, periodo.desde, periodo.hasta, periodo.cuenta);
 }
 // Informe Diario igual que el tablero (detalle.py): categoría -> (tipos, signo) ; +1 solo ingresos, -1 solo egresos, 0 ambos
 const INFORME = [
@@ -506,11 +506,13 @@ function categoria(m) {
   return null; // fuera del informe (transferencias entre cuentas, mercado pago, sin clasificar…)
 }
 
-async function traerMovs(desde, hasta) {
+async function traerMovs(desde, hasta, cuenta) {
   let todos = [];
   for (let i = 0; i < 80; i++) {
-    const { data, error } = await sb.from('v_movimientos').select('id,cuenta_id,fecha,concepto,contraparte,importe,tipo,revisar,comprobante')
-      .gte('fecha', desde).lte('fecha', hasta).order('fecha').order('id').range(i * 1000, i * 1000 + 999);
+    let q = sb.from('v_movimientos').select('id,cuenta_id,fecha,concepto,contraparte,importe,tipo,revisar,comprobante')
+      .gte('fecha', desde).lte('fecha', hasta);
+    if (cuenta) q = q.eq('cuenta_id', cuenta);
+    const { data, error } = await q.order('fecha').order('id').range(i * 1000, i * 1000 + 999);
     if (error) throw error;
     todos = todos.concat(data); if (data.length < 1000) break;
   }
@@ -550,7 +552,7 @@ async function subirNT(file) {
       n += data.cheques; k += data.reclasificados;
     }
     aviso(`Listo: ${n} cheques cargados, ${k} movimientos clasificados con NO TILDADOS.`, true);
-    if (periodo && $('hTit').textContent.startsWith('Informe')) informe(periodo.clave, periodo.desde, periodo.hasta);
+    if (periodo && !periodo.lista) informe(periodo.clave, periodo.desde, periodo.hasta, periodo.cuenta);
   } catch (e) { aviso('No se pudo subir: ' + (e.message || e), true); }
 }
 
@@ -579,15 +581,18 @@ async function excelCuenta(id) {
     Fecha: comoFecha(m.fecha), Concepto: m.concepto || '', Contraparte: m.contraparte || '', 'Cheque / Cpbte': m.comprobante || '', Importe: Number(m.importe), Clasificación: m.tipo || 'Sin clasificar', Revisar: m.revisar ? 'sí' : '' })), [11, 50, 30, 14, 18, 24, 8]]]);
 }
 
-async function informe(clave, desde, hasta) {
+async function informe(clave, desde, hasta, cuenta) {
   if (clave !== 'elegir') [desde, hasta] = rango(clave);
-  periodo = { clave, desde, hasta };
+  periodo = { clave, desde, hasta, cuenta: cuenta || null };
+  const cc = cuenta ? datos.find((x) => String(x.cuenta_id) === String(cuenta)) : null;
   const chips = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', '7 días'], ['mes', 'Este mes'], ['elegir', 'Elegir fechas']]
     .map(([k, l]) => `<button class="opt per ${k === clave ? 'on' : ''}" data-per="${k}">${l}</button>`).join('');
-  $('hTit').innerHTML = `Informe diario<small>${desde === hasta ? fmtDia(desde) : fmtDia(desde) + ' al ' + fmtDia(hasta)} · todos los bancos</small>`;
+  const rgo = desde === hasta ? fmtDia(desde) : fmtDia(desde) + ' al ' + fmtDia(hasta);
+  $('hTit').innerHTML = cc ? `${esc(NOMBRE[cc.banco] || cc.banco)} · ${esc(cc.sociedad)}<small>${esc(cc.nro_cuenta)} · ${rgo}</small>`
+    : `Informe diario<small>${rgo} · todos los bancos</small>`;
   const fechas = clave === 'elegir' ? `<div class="fechas"><label>Desde<input type="date" id="fDesde" value="${desde}"></label><label>Hasta<input type="date" id="fHasta" value="${hasta}"></label><button class="lnk" data-per="ver">Ver</button></div>` : '';
   $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}<div class="vacio">Cargando…</div>`; $('hoja').classList.add('on');
-  let data; try { data = await traerMovs(desde, hasta); } catch (e) { $('hMovs').lastElementChild.textContent = e.message; return; }
+  let data; try { data = await traerMovs(desde, hasta, cuenta); } catch (e) { $('hMovs').lastElementChild.textContent = e.message; return; }
   const cta = { ...ctaTodas, ...Object.fromEntries(datos.map((c) => [c.cuenta_id, c])) };
   ultimoInforme = { data, cta, desde, hasta };
   const g = {}, fuera = [];
@@ -608,21 +613,22 @@ async function informe(clave, desde, hasta) {
   const neto = tot.INGRESOS + tot.EGRESOS + tot['FINANCIACIÓN'];
   html += `<div class="res fuerte"><span>Resultado neto</span><b class="num ${neto < 0 ? 'neg' : ''}">${$$(neto, 0)}</b></div>`;
   if (fuera.length) html += `<details class="cat fuera"><summary><span>Fuera del informe<small>transferencias entre cuentas y otros sin línea en el informe · ${fuera.length} mov.</small></span><b class="num">${$$(suma(fuera), 0)}</b></summary>${det(fuera)}</details>`;
-  const bx = (data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '') + '<button class="lnk mas" data-nt="1">Subir NO TILDADOS (clasifica los cheques)</button>';
-  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? bx + html : '<div class="vacio">No hay movimientos en esas fechas.</div>');
+  const bx = cuenta ? `<button class="lnk mas" data-lista="${cuenta}">Ver lista por fecha</button>` + (data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '')
+    : (data.length ? '<button class="lnk mas" data-xls="informe">Descargar Excel de estos movimientos</button>' : '') + '<button class="lnk mas" data-nt="1">Subir NO TILDADOS (clasifica los cheques)</button>';
+  $('hMovs').innerHTML = `<div class="picker">${chips}</div>${fechas}` + (data.length ? bx + html : (cuenta ? bx : '') + '<div class="vacio">No hay movimientos en esas fechas.</div>');
 }
 
 async function verMovs(id, off = 0) {
   const c = datos.find((x) => String(x.cuenta_id) === String(id));
-  $('hTit').innerHTML = `${esc(NOMBRE[c.banco] || c.banco)} · ${esc(c.sociedad)}<small>${esc(c.nro_cuenta)}</small>`;
-  if (!off) $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>';
+  $('hTit').innerHTML = `${esc(NOMBRE[c.banco] || c.banco)} · ${esc(c.sociedad)}<small>${esc(c.nro_cuenta)} · lista por fecha</small>`;
+  if (!off) { periodo = { lista: true }; $('hMovs').innerHTML = '<div class="vacio">Cargando…</div>'; }
   $('hoja').classList.add('on');
   const { data, error } = await sb.from('v_movimientos').select('id,fecha,hora,concepto,contraparte,importe,tipo,revisar,comprobante').eq('cuenta_id', id)
     .order('fecha', { ascending: false }).order('hora', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(off, off + 149);
   if (error) { $('hMovs').innerHTML = `<div class="vacio">${esc(error.message)}</div>`; return; }
   document.querySelectorAll('[data-mas]').forEach((x) => x.remove());
   const mas = data.length === 150 ? `<button class="lnk mas" data-mas="${id}" data-off="${off + 150}">Ver movimientos anteriores</button>` : '';
-  const bxc = !off && data.length ? `<button class="lnk mas" data-xlscta="${id}">Descargar Excel de esta cuenta (todo el histórico)</button>` : '';
+  const bxc = !off ? `<button class="lnk mas" data-agr="${id}">Ver agrupado como el informe</button>` + (data.length ? `<button class="lnk mas" data-xlscta="${id}">Descargar Excel de esta cuenta (todo el histórico)</button>` : '') : '';
   const html = data.length ? bxc + data.map((m) => `<div class="mov"><div class="c">${esc(m.concepto)}${m.contraparte ? ' · ' + esc(m.contraparte) : ''}<div class="f">${esc(m.fecha.split('-').reverse().join('/'))}${aFecha(m.hora) ? ' ' + esc(aFecha(m.hora).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })) : ''}${nroCpbte(m)}</div></div>
     <div class="i num ${m.importe < 0 ? 'neg' : ''}">${$$(m.importe, 2)}</div>
     <button class="chip ${m.revisar ? 'rev' : ''}" data-tipo="${m.id}" title="Cambiar categoría">${esc(m.tipo || 'Sin clasificar')}${m.revisar ? ' · revisar' : ''}</button></div>`).join('') + mas : '<div class="vacio">Sin movimientos guardados.</div>';
@@ -634,13 +640,15 @@ document.addEventListener('click', (e) => {
   if (t.dataset.abrir) { const b = t.dataset.abrir; abiertos.has(b) ? abiertos.delete(b) : abiertos.add(b);
     try { localStorage.setItem('abiertos', JSON.stringify([...abiertos])); } catch (x) {} t.closest('.banco').classList.toggle('abierto'); }
   else if (t.dataset.act) actualizar(t.dataset.act, t.dataset.cta);
-  else if (t.dataset.movs) verMovs(t.dataset.movs);
+  else if (t.dataset.movs) informe('mes', null, null, t.dataset.movs);
+  else if (t.dataset.agr) informe('mes', null, null, t.dataset.agr);
+  else if (t.dataset.lista) verMovs(t.dataset.lista);
   else if (t.dataset.tipo) elegirTipo(t);
   else if (t.dataset.nuevo) guardarTipo(t);
   else if (t.id === 'verHoy') informe('hoy');
-  else if (t.dataset.per === 'ver') informe('elegir', $('fDesde').value, $('fHasta').value);
-  else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta);
-  else if (t.dataset.per) informe(t.dataset.per);
+  else if (t.dataset.per === 'ver') informe('elegir', $('fDesde').value, $('fHasta').value, periodo && periodo.cuenta);
+  else if (t.dataset.per === 'elegir') informe('elegir', periodo.desde, periodo.hasta, periodo.cuenta);
+  else if (t.dataset.per) informe(t.dataset.per, null, null, periodo && periodo.cuenta);
   else if (t.id === 'reintentar') cargar();
   else if (t.dataset.mpaut) autorizarMP(t.dataset.mpaut);
   else if (t.dataset.nt) $('fNT').click();
